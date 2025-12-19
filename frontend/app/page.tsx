@@ -1,65 +1,227 @@
-import Image from "next/image";
+"use client";
+
+import React, {useState, useEffect} from "react";
+import MenuScreen from "../components/screens/MenuScreen";
+import LobbyScreen from "../components/screens/LobbyScreen";
+import GameScreen from "../components/screens/GameScreen";
+import {isBakaNumber, getRandomComment} from "../utils/constants";
+import {
+    GameState,
+    JudgingState,
+    Room,
+    ViewState,
+    GameMode,
+} from "../utils/types";
 
 export default function Home() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+    const [view, setView] = useState<ViewState>("menu");
+    const [gameMode, setGameMode] = useState<GameMode>("local");
+    const [roomList, setRoomList] = useState<Room[]>([]);
+
+    // ゲーム状態
+    const [gameState, setGameState] = useState<GameState>({
+        currentNumber: 0,
+        currentPlayer: 0,
+        players: [
+            {id: 0, name: "P1 (赤)", score: 0},
+            {id: 1, name: "P2 (青)", score: 0},
+        ],
+        targetNumber: 50,
+        history: [],
+        status: "idle",
+        winner: null,
+        winReason: "",
+    });
+
+    const [judgingState, setJudgingState] = useState<JudgingState | null>(null);
+
+    useEffect(() => {
+        setRoomList([
+            {id: 101, name: "関西芸人特訓部屋", players: 1, status: "waiting"},
+            {
+                id: 102,
+                name: "3の倍数より4の倍数",
+                players: 1,
+                status: "waiting",
+            },
+            {id: 103, name: "阿呆になれ", players: 2, status: "playing"},
+        ]);
+    }, []);
+
+    // --- ゲームロジック ---
+
+    const startGame = (mode: GameMode) => {
+        setGameMode(mode);
+        setGameState({
+            currentNumber: 0,
+            currentPlayer: 0,
+            players: [
+                {
+                    id: 0,
+                    name: mode === "online" ? "あなた" : "プレイヤー1",
+                    score: 0,
+                },
+                {
+                    id: 1,
+                    name: mode === "online" ? "相手" : "プレイヤー2",
+                    score: 0,
+                },
+            ],
+            targetNumber: 50,
+            history: [],
+            status: "playing",
+            winner: null,
+            winReason: "",
+        });
+        setView("game");
+    };
+
+    const exitGame = () => {
+        if (
+            window.confirm(
+                "ゲームを中断してタイトルに戻りますか？\n（現在の進行状況は失われます）",
+            )
+        ) {
+            setView("menu");
+            setJudgingState(null); // 判定状態もリセット
+        }
+    };
+
+    const advanceCount = async (increment: number) => {
+        if (gameState.status !== "playing" || judgingState) return;
+
+        let tempNum = gameState.currentNumber;
+        const playerIndex = gameState.currentPlayer;
+        let gameOver = false;
+
+        setJudgingState({type: "counting"});
+
+        for (let i = 1; i <= increment; i++) {
+            tempNum++;
+            const isBaka = isBakaNumber(tempNum);
+
+            setGameState((prev) => ({...prev, currentNumber: tempNum}));
+
+            if (isBaka) {
+                // バカ判定演出
+                try {
+                    await performBakaAct(tempNum, playerIndex);
+                } catch (e) {
+                    return;
+                }
+            } else {
+                // 通常カウント
+                await new Promise((r) => setTimeout(r, 300));
+            }
+
+            if (tempNum >= 50) {
+                gameOver = true;
+                break;
+            }
+        }
+
+        if (gameOver) {
+            finishGame(tempNum);
+        } else {
+            setGameState((prev) => ({
+                ...prev,
+                currentPlayer: prev.currentPlayer === 0 ? 1 : 0,
+                status: "playing",
+            }));
+            setJudgingState(null);
+        }
+    };
+
+    const performBakaAct = async (num: number, pIndex: number) => {
+        setJudgingState({type: "listening", num});
+        await new Promise((r) => setTimeout(r, 1500));
+
+        setJudgingState({type: "analyzing", num});
+        await new Promise((r) => setTimeout(r, 1200));
+
+        const baseScore = Math.random() * 5 + 3;
+        const bonus = num % 4 === 0 ? Math.random() * 2 : 0;
+        const finalScore = Math.min(10, Number((baseScore + bonus).toFixed(1)));
+        const comment = getRandomComment(finalScore);
+
+        const isFail = Math.random() < 0.05;
+
+        if (isFail) {
+            setGameState((prev) => ({
+                ...prev,
+                winner: pIndex === 0 ? 1 : 0,
+                winReason: `「${num}」で理性が垣間見えたため即失格！`,
+            }));
+            setView("result");
+            throw new Error("Game Over");
+        }
+
+        setGameState((prev) => {
+            const newPlayers = [...prev.players];
+            newPlayers[pIndex].score = Number(
+                (newPlayers[pIndex].score + finalScore).toFixed(1),
+            );
+            return {...prev, players: newPlayers};
+        });
+
+        setJudgingState({type: "result", score: finalScore, comment, num});
+        await new Promise((r) => setTimeout(r, 2000));
+    };
+
+    const finishGame = (finalNum: number) => {
+        const p1 = gameState.players[0];
+        const p2 = gameState.players[1];
+        let winnerIndex = null;
+        let reason = "";
+
+        if (p1.score > p2.score) {
+            winnerIndex = 0;
+            reason = `${p1.score}点 vs ${p2.score}点。${p1.name}の方が圧倒的にアホでした！`;
+        } else {
+            winnerIndex = 1;
+            reason = `${p2.score}点 vs ${p1.score}点。${p2.name}のアホ加減には勝てません！`;
+        }
+
+        setGameState((prev) => ({
+            ...prev,
+            currentNumber: 50,
+            winner: winnerIndex,
+            winReason: reason,
+            status: "finished",
+        }));
+        setView("result");
+    };
+
+    // --- ビュー切り替え ---
+
+    if (view === "menu") {
+        return (
+            <MenuScreen
+                onStartLocal={() => startGame("local")}
+                onGoToLobby={() => setView("lobby")}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+        );
+    }
+
+    if (view === "lobby") {
+        return (
+            <LobbyScreen
+                roomList={roomList}
+                onBack={() => setView("menu")}
+                onEnterRoom={() => startGame("online")}
+            />
+        );
+    }
+
+    return (
+        <GameScreen
+            gameState={gameState}
+            judgingState={judgingState}
+            viewState={view}
+            onAdvance={advanceCount}
+            onRetry={() => startGame(gameMode)}
+            onBackTitle={() => setView("menu")}
+            onExit={exitGame} // 追加
+        />
+    );
 }
