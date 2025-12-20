@@ -2,12 +2,13 @@
 "use client";
 
 import Link from "next/link";
-import {Play, User} from "lucide-react";
-import {useState} from "react";
+import { Play, User } from "lucide-react";
+import { useState } from "react";
 
 export default function LocalSetupPage() {
     const [p1Name, setP1Name] = useState("");
     const [p2Name, setP2Name] = useState("");
+    const [targetCount, setTargetCount] = useState(20); // デフォルトは20
 
     return (
         <div className="flex flex-col items-center gap-8 w-full max-w-lg">
@@ -55,6 +56,28 @@ export default function LocalSetupPage() {
                 <div className="h-px bg-black/10 border-t-2 border-dashed border-gray-300 my-2" />
 
                 <div className="space-y-4">
+                    <h3 className="font-black text-xl border-b-2 border-black pb-2">
+                        目標カウント
+                    </h3>
+                    <div className="grid grid-cols-3 gap-3">
+                        {[20, 30, 50].map((target) => (
+                            <button
+                                key={target}
+                                onClick={() => setTargetCount(target)}
+                                className={`cartoon-btn p-3 text-lg font-black transition-all ${targetCount === target
+                                    ? "bg-accent text-black scale-105"
+                                    : "bg-white text-gray-600 hover:bg-gray-100"
+                                    }`}
+                            >
+                                {target}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="h-px bg-black/10 border-t-2 border-dashed border-gray-300 my-2" />
+
+                <div className="space-y-4">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center font-black">
                             1
@@ -76,7 +99,7 @@ export default function LocalSetupPage() {
                 <div className="h-px bg-black/10 border-t-2 border-dashed border-gray-300 my-2" />
 
                 <Link
-                    href={`/local/game?p1=${encodeURIComponent(p1Name || "プレイヤー 1")}&p2=${encodeURIComponent(p2Name || "プレイヤー 2")}`}
+                    href={`/local/game?p1=${encodeURIComponent(p1Name || "プレイヤー 1")}&p2=${encodeURIComponent(p2Name || "プレイヤー 2")}&target=${targetCount}`}
                     className="w-full"
                 >
                     <button className="cartoon-btn w-full p-4 bg-accent text-black flex items-center justify-center gap-2 text-xl hover:bg-cyan-300">

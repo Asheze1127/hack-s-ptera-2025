@@ -27,6 +27,7 @@ function LocalGameContent() {
     const searchParams = useSearchParams();
     const p1Name = searchParams.get("p1") || "プレイヤー 1";
     const p2Name = searchParams.get("p2") || "プレイヤー 2";
+    const targetCount = parseInt(searchParams.get("target") || "20", 10);
 
     const [advance, setAdvance] = useState(1);
     const [turnPhase, setTurnPhase] = useState<TurnPhase>("idle");
@@ -80,7 +81,7 @@ function LocalGameContent() {
         if (!pendingResult) return;
 
         setGame((prev) => {
-            const isFinished = isGameFinished(pendingResult.endCount);
+            const isFinished = isGameFinished(pendingResult.endCount, targetCount);
 
             const nextState: GameState = {
                 currentCount: pendingResult.endCount,
