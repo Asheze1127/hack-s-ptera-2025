@@ -1,19 +1,28 @@
 // app/layout.tsx
 import Link from "next/link";
+import "./globals.css";
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="ja">
-      <body>
-        <header style={{ padding: 16, borderBottom: "1px solid #ccc" }}>
-          <Link href="/">宇宙のナベアツバトル</Link>
-        </header>
-        <main style={{ padding: 16 }}>{children}</main>
-      </body>
-    </html>
-  );
+export default function RootLayout({children}: {children: React.ReactNode}) {
+    return (
+        <html lang="ja">
+            <body className="antialiased selection:bg-black selection:text-white">
+                <header className="fixed top-0 left-0 right-0 z-50 border-b-4 border-black bg-white">
+                    <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+                        <Link
+                            href="/"
+                            className="text-2xl font-black uppercase tracking-tighter italic text-black hover:text-primary transition-colors transform hover:-rotate-2"
+                        >
+                            🚀 宇宙のナベアツバトル
+                        </Link>
+                        <nav className="flex gap-4 text-sm font-medium text-gray-700">
+                            {/* Future nav items can go here */}
+                        </nav>
+                    </div>
+                </header>
+                <main className="max-w-4xl mx-auto px-4 pt-20 pb-4 min-h-screen flex flex-col items-center">
+                    {children}
+                </main>
+            </body>
+        </html>
+    );
 }
