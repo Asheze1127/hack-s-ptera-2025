@@ -151,15 +151,21 @@ def lambda_handler(event, context):
         nabeatsu_numbers = [n for n in count_numbers if n % 4 == 0 or "4" in str(n)]
         
         # 4を避けているか判定
-        # 選択範囲の直後に4が含まれる数字がある場合、それを避けていると判定
-        # 例: 1-3を選ぶ → 次は4なので避けている
-        # 例: 5-7を選ぶ → 次は8なので避けていない（4は既に過ぎている）
+        # 選択範囲内に4を含む数字があるべきなのに避けている場合を検出
+        # 例: カウント0で1のみ選ぶ → 4を避けている（1-4を選ぶべき）
+        # 例: カウント11で12-15を選ぶ → 避けていない（14が含まれている）
         is_avoiding_four = False
         avoided_numbers = []
         
-        # 選択範囲の終了後、次の数字が4を含むかチェック
-        next_number = count_numbers[-1] + 1  # 選択範囲の最後の数字の次
-        if next_number % 4 == 0 or "4" in str(next_number):
+        # 選択範囲内に4を含む数字があるかチェック
+        has_four_in_range = any(n % 4 == 0 or "4" in str(n) for n in count_numbers)
+        
+        # 選択範囲の直後に4を含む数字があるかチェック
+        next_number = count_numbers[-1] + 1
+        next_has_four = next_number % 4 == 0 or "4" in str(next_number)
+        
+        # 避けている判定: 範囲内に4がなく、かつ次に4がある場合
+        if not has_four_in_range and next_has_four:
             is_avoiding_four = True
             avoided_numbers.append(next_number)
 
