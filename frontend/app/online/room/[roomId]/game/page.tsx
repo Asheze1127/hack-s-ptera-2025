@@ -68,6 +68,7 @@ export default function OnlineGamePage({params}: {params: {roomId: string}}) {
                         endCount: end,
                         advance,
                         mustBeBaka: mustBeBaka(start, advance),
+                        score: Math.floor(Math.random() * 11), // Random score for now logic
                         image: undefined, // Cannot share Blob via localStorage
                         audio: undefined,
                     },
