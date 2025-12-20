@@ -1,65 +1,76 @@
-import Image from "next/image";
+// app/page.tsx
+import Link from "next/link";
+import {Gamepad2, Globe, Video} from "lucide-react";
 
-export default function Home() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+export default function HomePage() {
+    return (
+        <div className="flex flex-col items-center gap-10 w-full max-w-md">
+            <div className="text-center space-y-2">
+                <h1 className="text-6xl font-black italic uppercase tracking-tighter transform -rotate-3 text-primary drop-shadow-[5px_5px_0_black] stroke-2">
+                    宇宙の
+                    <br />
+                    <span className="text-secondary ml-8">ナベアツ</span>
+                    <br />
+                    <span className="text-secondary ml-8">バトル</span>
+                </h1>
+            </div>
+
+            <nav className="flex flex-col gap-8 w-full">
+                <Link
+                    href="/local/setup"
+                    className="w-full group"
+                >
+                    <button className="cartoon-btn w-full p-6 bg-primary text-black flex items-center gap-4 text-xl group-hover:bg-pink-400">
+                        <div className="bg-white border-2 border-black p-2 rounded-lg">
+                            <Gamepad2 className="w-8 h-8 stroke-3" />
+                        </div>
+                        <div className="flex flex-col items-start">
+                            <span className="font-black uppercase">
+                                Start Game
+                            </span>
+                            <span className="text-xs font-bold opacity-80">
+                                PC一台で遊ぶ
+                            </span>
+                        </div>
+                    </button>
+                </Link>
+
+                <Link
+                    href="/online/lobby"
+                    className="w-full group"
+                >
+                    <button className="cartoon-btn w-full p-6 bg-secondary text-black flex items-center gap-4 text-xl group-hover:bg-yellow-300">
+                        <div className="bg-white border-2 border-black p-2 rounded-lg">
+                            <Globe className="w-8 h-8 stroke-3" />
+                        </div>
+                        <div className="flex flex-col items-start">
+                            <span className="font-black uppercase">Online</span>
+                            <span className="text-xs font-bold opacity-80">
+                                オンライン対戦
+                            </span>
+                        </div>
+                    </button>
+                </Link>
+
+                <Link
+                    href="/history"
+                    className="w-full group"
+                >
+                    <button className="cartoon-btn w-full p-6 bg-accent text-black flex items-center gap-4 text-xl group-hover:bg-cyan-300">
+                        <div className="bg-white border-2 border-black p-2 rounded-lg">
+                            <Video className="w-8 h-8 stroke-3" />
+                        </div>
+                        <div className="flex flex-col items-start">
+                            <span className="font-black uppercase">
+                                History
+                            </span>
+                            <span className="text-xs font-bold opacity-80">
+                                対戦履歴
+                            </span>
+                        </div>
+                    </button>
+                </Link>
+            </nav>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+    );
 }
