@@ -342,6 +342,11 @@ curl -X POST https://asheze-opencvfacedetector.hf.space/upload \
 
 ## 📝 変更履歴
 
+### v1.1.0 (2024-12-20)
+
+- **修正**: `/upload`エンドポイントで`room_id`と`player_uuid`が正しく受け取れるように`Form()`を使用
+- フォームデータのパラメータ処理を改善
+
 ### v1.0.0 (2024-12-20)
 
 - 初回リリース
