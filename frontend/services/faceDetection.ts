@@ -19,6 +19,10 @@ export class FaceDetectorService {
         // We load on first detect call or explicit load.
     }
 
+    isModelLoaded(): boolean {
+        return this.isLoaded;
+    }
+
     async loadModel(onStatusUpdate?: (status: string) => void) {
         if (typeof window === "undefined") return;
         if (this.isLoaded) return;
@@ -55,8 +59,23 @@ export class FaceDetectorService {
         const tf = window.tf;
 
         onStatusUpdate?.("Initializing TFJS...");
-        await tf.ready();
-        console.log(`TFJS Version: ${tf.version.tfjs}, Backend: ${tf.getBackend()}`);
+
+        // Add safety check for tf.Tensor before calling tf.ready()
+        try {
+            if (!tf.Tensor) {
+                console.warn("tf.Tensor not available yet, waiting...");
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+
+            await tf.ready();
+            console.log(`TFJS Version: ${tf.version.tfjs}, Backend: ${tf.getBackend()}`);
+        } catch (error) {
+            console.error("Error initializing TensorFlow:", error);
+            // Wait and retry once
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            await tf.ready();
+        }
+
 
         // Ensure backend is ready (webgl is preferred)
         if (tf.getBackend() !== 'webgl') {
