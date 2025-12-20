@@ -17,9 +17,17 @@ export default function RecorderPanel({onFinish, onPhaseChange}: Props) {
     const [recording, setRecording] = useState(false);
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
 
+    const [error, setError] = useState<string | null>(null);
+
     // マイク取得
     useEffect(() => {
-        navigator.mediaDevices.getUserMedia({audio: true}).then(setStream);
+        navigator.mediaDevices
+            .getUserMedia({audio: true})
+            .then(setStream)
+            .catch((err) => {
+                console.error("Microphone access failed:", err);
+                setError("マイクの使用が許可されていません");
+            });
 
         return () => {
             stream?.getTracks().forEach((t) => t.stop());
@@ -65,23 +73,31 @@ export default function RecorderPanel({onFinish, onPhaseChange}: Props) {
     return (
         <div className="flex flex-col items-center gap-4 w-full">
             <div className="relative">
-                {recording && (
-                    <div className="absolute inset-0 rounded-full border-4 border-black bg-red-500 animate-ping opacity-20" />
-                )}
-                {!recording ? (
-                    <button
-                        onClick={startRecording}
-                        className="w-16 h-16 rounded-full bg-white border-4 border-black text-black flex items-center justify-center shadow-[4px_4px_0_0_black] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_black] active:translate-x-0 active:translate-y-0 active:shadow-[2px_2px_0_0_black] transition-all"
-                    >
-                        <Mic className="w-7 h-7 stroke-3" />
-                    </button>
+                {error ? (
+                    <div className="text-red-500 font-bold text-xs text-center border-2 border-red-500 p-2 bg-red-100 rounded-lg max-w-[150px]">
+                        {error}
+                    </div>
                 ) : (
-                    <button
-                        onClick={stopRecording}
-                        className="relative z-10 w-16 h-16 rounded-full bg-red-500 border-4 border-black text-white flex items-center justify-center shadow-[4px_4px_0_0_black] hover:scale-105 active:scale-95 transition-all"
-                    >
-                        <Square className="w-7 h-7 fill-current stroke-3" />
-                    </button>
+                    <>
+                        {recording && (
+                            <div className="absolute inset-0 rounded-full border-4 border-black bg-red-500 animate-ping opacity-20" />
+                        )}
+                        {!recording ? (
+                            <button
+                                onClick={startRecording}
+                                className="w-16 h-16 rounded-full bg-white border-4 border-black text-black flex items-center justify-center shadow-[4px_4px_0_0_black] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_black] active:translate-x-0 active:translate-y-0 active:shadow-[2px_2px_0_0_black] transition-all"
+                            >
+                                <Mic className="w-7 h-7 stroke-3" />
+                            </button>
+                        ) : (
+                            <button
+                                onClick={stopRecording}
+                                className="relative z-10 w-16 h-16 rounded-full bg-red-500 border-4 border-black text-white flex items-center justify-center shadow-[4px_4px_0_0_black] hover:scale-105 active:scale-95 transition-all"
+                            >
+                                <Square className="w-7 h-7 fill-current stroke-3" />
+                            </button>
+                        )}
+                    </>
                 )}
             </div>
 

@@ -9,6 +9,7 @@ export type GameResult = {
     p2Name?: string;
     p1Score?: number;
     p2Score?: number;
+    myRole?: "p1" | "p2";
 };
 
 const HISTORY_KEY = "nabeatsu_history";

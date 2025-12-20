@@ -1,6 +1,7 @@
 "use client";
 
-import {useState, useEffect} from "react";
+import {useState, useEffect, use} from "react";
+import {useRouter} from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
@@ -21,11 +22,22 @@ type TurnPhase = "idle" | "recording" | "ready";
 // Using localStorage to simulate socket events
 const EVENT_KEY = "nabeatsu_online_event";
 
-export default function OnlineGamePage({params}: {params: {roomId: string}}) {
+export default function OnlineGamePage({
+    params,
+    searchParams,
+}: {
+    params: Promise<{roomId: string}>;
+    searchParams: Promise<{p1?: string; p2?: string; role?: "p1" | "p2"}>;
+}) {
+    const router = useRouter();
+    const {roomId} = use(params);
+    const {p1, p2, role} = use(searchParams);
+    const playerNames = {
+        p1: p1 || "プレイヤー1",
+        p2: p2 || "プレイヤー2",
+    };
     const [advance, setAdvance] = useState(1);
     const [turnPhase, setTurnPhase] = useState<TurnPhase>("idle");
-    // Simple ID to differentiate tabs (randomly assigned on load)
-    const [myPlayerId] = useState(() => (Math.random() > 0.5 ? "p1" : "p2"));
 
     const [game, setGame] = useState<GameState>({
         currentCount: 0,
@@ -34,100 +46,147 @@ export default function OnlineGamePage({params}: {params: {roomId: string}}) {
         isFinished: false,
     });
 
+    const p1Score = game.records
+        .filter((r) => r.player === "p1")
+        .reduce((sum, r) => sum + r.score, 0);
+    const p2Score = game.records
+        .filter((r) => r.player === "p2")
+        .reduce((sum, r) => sum + r.score, 0);
+
+    useEffect(() => {
+        if (game.isFinished) {
+            const winner =
+                p1Score > p2Score ? "p1" : p2Score > p1Score ? "p2" : "draw";
+            const params = new URLSearchParams();
+            params.set("winner", winner);
+            params.set("p1Name", playerNames.p1);
+            params.set("p2Name", playerNames.p2);
+            params.set("p1Score", p1Score.toString());
+            params.set("p2Score", p2Score.toString());
+
+            const timer = setTimeout(() => {
+                router.push(`/online/result?${params.toString()}`);
+            }, 1500);
+            return () => clearTimeout(timer);
+        }
+    }, [
+        game.isFinished,
+        game.turnPlayer,
+        p1Score,
+        p2Score,
+        playerNames,
+        router,
+    ]);
+
     useEffect(() => {
         // Listen for storage events from other tabs
         const handleStorage = (e: StorageEvent) => {
             if (e.key === EVENT_KEY && e.newValue) {
                 const event = JSON.parse(e.newValue);
-                if (
-                    event.roomId === params.roomId &&
-                    event.type === "TURN_UPDATE"
-                ) {
+                if (event.roomId === roomId && event.type === "TURN_UPDATE") {
                     setGame(event.payload);
                 }
             }
         };
         window.addEventListener("storage", handleStorage);
         return () => window.removeEventListener("storage", handleStorage);
-    }, [params.roomId]);
+    }, [roomId]);
 
     const handleTurnSubmit = (payload?: {image?: Blob; audio?: Blob}) => {
-        setGame((prev) => {
-            const start = prev.currentCount;
-            const end = nextCount(start, advance);
-            const isFinished = isGameFinished(end);
+        // Calculate next state based on current game state
+        // Since this is triggered by user action on their turn, 'game' should be up to date
+        const start = game.currentCount;
+        const end = nextCount(start, advance);
+        const isFinished = isGameFinished(end);
 
-            const nextState = {
-                currentCount: end,
-                turnPlayer: nextPlayer(prev.turnPlayer),
-                records: [
-                    ...prev.records,
-                    {
-                        player: prev.turnPlayer,
-                        startCount: start,
-                        endCount: end,
-                        advance,
-                        mustBeBaka: mustBeBaka(start, advance),
-                        score: Math.floor(Math.random() * 11), // Random score for now logic
-                        image: undefined, // Cannot share Blob via localStorage
-                        audio: undefined,
-                    },
-                ],
-                isFinished,
-            };
+        const nextState = {
+            currentCount: end,
+            turnPlayer: nextPlayer(game.turnPlayer),
+            records: [
+                ...game.records,
+                {
+                    player: game.turnPlayer,
+                    startCount: start,
+                    endCount: end,
+                    advance,
+                    mustBeBaka: mustBeBaka(start, advance),
+                    score: Math.floor(Math.random() * 11), // Random score
+                    image: undefined, // Cannot share Blob via localStorage
+                    audio: undefined,
+                },
+            ],
+            isFinished,
+        };
 
-            // Broadcast new state
-            localStorage.setItem(
-                EVENT_KEY,
-                JSON.stringify({
-                    roomId: params.roomId,
-                    type: "TURN_UPDATE",
-                    payload: nextState,
-                    timestamp: Date.now(),
-                }),
-            );
+        // 1. Update local state
+        setGame(nextState);
 
-            if (isFinished) {
-                saveGameResult({
-                    winner: nextState.turnPlayer === "p1" ? "p2" : "p1",
-                    totalTurns: nextState.records.length,
-                    finalCount: nextState.currentCount,
-                    mode: "online",
-                });
-            }
+        // 2. Broadcast to opponent
+        localStorage.setItem(
+            EVENT_KEY,
+            JSON.stringify({
+                roomId: roomId,
+                type: "TURN_UPDATE",
+                payload: nextState,
+                timestamp: Date.now(),
+            }),
+        );
 
-            return nextState;
-        });
+        // 3. Save result if finished
+        if (isFinished) {
+            const finalP1Score = nextState.records
+                .filter((r) => r.player === "p1")
+                .reduce((sum, r) => sum + r.score, 0);
+            const finalP2Score = nextState.records
+                .filter((r) => r.player === "p2")
+                .reduce((sum, r) => sum + r.score, 0);
+
+            saveGameResult({
+                winner:
+                    finalP1Score > finalP2Score
+                        ? "p1"
+                        : finalP2Score > finalP1Score
+                          ? "p2"
+                          : "draw",
+                totalTurns: nextState.records.length,
+                finalCount: nextState.currentCount,
+                mode: "online",
+                p1Name: playerNames.p1,
+                p2Name: playerNames.p2,
+                p1Score: finalP1Score,
+                p2Score: finalP2Score,
+                myRole: role,
+            });
+        }
     };
 
-    // Determine if it's my turn
-    // Ideally we should assign P1/P2 properly, but for this demo,
-    // let's just allow anyone to play if it matches 'myPlayerId' logic or just ANYONE can play for MVP
-    // For MVP "Simulated Online", let's make it so that THIS tab controls the current player if we wanted strict rules.
-    // But since we didn't implement robust P1/P2 assignment (handshake), let's just let the user control whoever's turn it is,
-    // reflecting the state across tabs.
-    // ACTUALLY, to make it feel like "Online", let's assume P1 is Tab A and P2 is Tab B.
-    // But since we can't easily assign, let's just show a notification "It's P1 turn!" and let anyone click.
-    // The "Online" part is the Sync.
+    const isMyTurn = role ? game.turnPlayer === role : true; // If no role (debug), allow all
 
     return (
         <GameLayout>
             <div className="flex flex-col gap-4 w-full">
-                <div className="text-center mb-2">
+                <div className="text-center mb-2 space-y-2">
                     <span className="bg-red-500 text-white px-2 py-1 font-black text-xs -rotate-2 inline-block border border-black shadow-sm">
-                        ONLINE MODE: {params.roomId}
+                        ONLINE MODE: {roomId}
                     </span>
+                    {!isMyTurn && (
+                        <div className="bg-gray-800 text-white px-4 py-2 font-bold animate-pulse rounded-lg border-2 border-white shadow-lg mx-auto w-fit">
+                            相手のターンです (Waiting for Opponent...)
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="md:col-span-2 space-y-4">
                         <ScoreBoard
                             currentCount={game.currentCount}
-                            scores={{p1: 0, p2: 0}}
+                            scores={{p1: p1Score, p2: p2Score}}
+                            playerNames={playerNames}
                         />
                         <TurnStatus
                             turnPlayer={game.turnPlayer}
                             phase={turnPhase}
+                            playerNames={playerNames}
                         />
                     </div>
 
@@ -138,7 +197,11 @@ export default function OnlineGamePage({params}: {params: {roomId: string}}) {
                         <AdvanceSelector
                             value={advance}
                             onChange={setAdvance}
-                            disabled={turnPhase !== "idle" || game.isFinished}
+                            disabled={
+                                !isMyTurn ||
+                                turnPhase !== "idle" ||
+                                game.isFinished
+                            }
                         />
                     </div>
 
@@ -146,13 +209,19 @@ export default function OnlineGamePage({params}: {params: {roomId: string}}) {
                         <h2 className="font-black text-lg border-b-4 border-black pb-1">
                             ボイス
                         </h2>
-                        <RecorderPanel
-                            onPhaseChange={(phase) => setTurnPhase(phase)}
-                            onFinish={({audio}) => {
-                                handleTurnSubmit({audio});
-                                setTurnPhase("idle");
-                            }}
-                        />
+                        {isMyTurn ? (
+                            <RecorderPanel
+                                onPhaseChange={(phase) => setTurnPhase(phase)}
+                                onFinish={({audio}) => {
+                                    handleTurnSubmit({audio});
+                                    setTurnPhase("idle");
+                                }}
+                            />
+                        ) : (
+                            <div className="text-gray-500 font-bold p-4 text-center">
+                                待機中...
+                            </div>
+                        )}
                     </div>
                 </div>
 

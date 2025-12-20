@@ -68,10 +68,6 @@ export default function ReplayPage() {
                                     LATEST
                                 </div>
                             )}
-
-                            <div className="text-3xl">
-                                {game.winner === "p1" ? "🏆" : "👾"}
-                            </div>
                         </div>
                     ))
                 )}
