@@ -1,12 +1,33 @@
 "use client";
 
-import Link from "next/link";
-import {Rocket, ArrowLeft} from "lucide-react";
-import {useState} from "react";
+import { useRouter } from "next/navigation";
+import { Rocket, ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { createRoom } from "@/services/firestore";
 
 export default function OnlineLobbyPage() {
+    const router = useRouter();
     const [name, setName] = useState("");
-    const roomId = "test-room"; // Fixed for MVP
+    const [targetCount, setTargetCount] = useState(20);
+    const [isCreating, setIsCreating] = useState(false);
+
+    const handleCreateRoom = async () => {
+        if (!name) return;
+
+        console.log("🚀 Creating room with:", { name, targetCount });
+        setIsCreating(true);
+        try {
+            const roomId = await createRoom(name, targetCount);
+            console.log("✅ Room created:", roomId);
+            const url = `/online/room/${roomId}?name=${encodeURIComponent(name)}&slot=p1`;
+            console.log("🔗 Navigating to:", url);
+            router.push(url);
+        } catch (error) {
+            console.error("❌ Failed to create room:", error);
+            alert(`ルーム作成に失敗しました: ${error}`);
+            setIsCreating(false);
+        }
+    };
 
     return (
         <div className="flex flex-col items-center gap-8 w-full max-w-lg pt-20">
@@ -40,50 +61,53 @@ export default function OnlineLobbyPage() {
 
                     <div className="space-y-2">
                         <label className="font-bold text-sm uppercase">
-                            Room ID
+                            目標カウント
                         </label>
-                        <div className="flex gap-2">
-                            <input
-                                type="text"
-                                defaultValue={roomId}
-                                readOnly
-                                className="w-full border-4 border-black p-3 font-bold text-lg bg-gray-100 opacity-60 cursor-not-allowed"
-                            />
+                        <div className="grid grid-cols-3 gap-3">
+                            {[20, 30, 50].map((target) => (
+                                <button
+                                    key={target}
+                                    onClick={() => setTargetCount(target)}
+                                    className={`cartoon-btn p-3 text-lg font-black transition-all ${targetCount === target
+                                        ? "bg-accent text-black scale-105"
+                                        : "bg-white text-gray-600 hover:bg-gray-100"
+                                        }`}
+                                >
+                                    {target}
+                                </button>
+                            ))}
                         </div>
-                        <p className="text-xs font-bold text-gray-400">
-                            ※ MVPではIDは "{roomId}" 固定だ！
-                        </p>
                     </div>
 
-                    <Link
-                        href={
-                            name
-                                ? `/online/room/${roomId}?name=${encodeURIComponent(name)}`
-                                : "#"
-                        }
-                        className={`w-full block ${!name ? "pointer-events-none opacity-50" : ""}`}
-                        aria-disabled={!name}
+                    <button
+                        onClick={handleCreateRoom}
+                        disabled={!name || isCreating}
+                        className="cartoon-btn w-full p-4 bg-primary text-black flex items-center justify-center gap-2 text-xl hover:bg-pink-400 disabled:bg-gray-300 disabled:cursor-not-allowed mt-4"
                     >
-                        <button
-                            disabled={!name}
-                            className="cartoon-btn w-full p-4 bg-primary text-black flex items-center justify-center gap-2 text-xl hover:bg-pink-400 disabled:bg-gray-300 disabled:cursor-not-allowed mt-4"
-                        >
-                            <Rocket className="w-6 h-6 stroke-3" />
-                            <span className="font-black uppercase">
-                                JOIN ROOM
-                            </span>
-                        </button>
-                    </Link>
+                        <Rocket className="w-6 h-6 stroke-3" />
+                        <span className="font-black uppercase">
+                            {isCreating ? "Creating..." : "CREATE ROOM"}
+                        </span>
+                    </button>
                 </div>
             </div>
 
-            <Link
-                href="/"
-                className="font-bold text-gray-500 hover:text-black underline decoration-2 flex items-center gap-2"
+            <div className="cartoon-card p-6 w-full bg-white">
+                <h3 className="font-black text-lg border-b-2 border-black pb-2 mb-3">
+                    OR JOIN EXISTING ROOM
+                </h3>
+                <p className="text-sm text-gray-500 font-bold mb-2">
+                    友達からルームIDを受け取ったら、待機画面から参加できます
+                </p>
+            </div>
+
+            <div
+                onClick={() => router.push("/")}
+                className="font-bold text-gray-500 hover:text-black underline decoration-2 flex items-center gap-2 cursor-pointer"
             >
                 <ArrowLeft className="w-4 h-4" />
                 BACK TO MENU
-            </Link>
+            </div>
         </div>
     );
 }
