@@ -1,8 +1,8 @@
 // app/local/game/page.tsx
 "use client";
 
-import {useState, useEffect} from "react";
-import {useSearchParams, useRouter} from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
@@ -10,19 +10,20 @@ import AdvanceSelector from "@/components/game/AdvanceSelector";
 import RecorderPanel from "@/components/game/RecorderPanel";
 import ControlPanel from "@/components/game/ControlPanel";
 // ResultPanel removed as requested
-import {GameState} from "@/app/lib/types";
+import { GameState } from "@/app/lib/types";
 import {
     nextCount,
     nextPlayer,
     mustBeBaka,
     isGameFinished,
 } from "@/app/lib/gameRules";
-import {saveGameResult} from "@/app/lib/history"; /** IMPLEMENTED */
+import { saveGameResult } from "@/app/lib/history"; /** IMPLEMENTED */
 
 type TurnPhase = "idle" | "recording" | "ready";
 
 // app/local/game/page.tsx
-export default function LocalGamePage() {
+
+function LocalGameContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const p1Name = searchParams.get("p1") || "プレイヤー 1";
@@ -44,10 +45,10 @@ export default function LocalGamePage() {
             acc[record.player] += record.score;
             return acc;
         },
-        {p1: 0, p2: 0},
+        { p1: 0, p2: 0 },
     );
 
-    const handleTurnSubmit = (payload?: {image?: Blob; audio?: Blob}) => {
+    const handleTurnSubmit = (payload?: { image?: Blob; audio?: Blob }) => {
         setGame((prev) => {
             const start = prev.currentCount;
             const end = nextCount(start, advance);
@@ -101,7 +102,7 @@ export default function LocalGamePage() {
                     acc[record.player] += record.score;
                     return acc;
                 },
-                {p1: 0, p2: 0},
+                { p1: 0, p2: 0 },
             );
 
             let winner: "p1" | "p2" | "draw" = "draw";
@@ -129,7 +130,7 @@ export default function LocalGamePage() {
 
             // Add a small delay for effect or just push immediately
             // Immediately is fine as user action finalized it
-            router.push(`/local/result?${params.toString()}`);
+            router.push(`/ local / result ? ${params.toString()} `);
         }
     }, [game.isFinished, router, p1Name, p2Name]);
 
@@ -141,12 +142,12 @@ export default function LocalGamePage() {
                         <ScoreBoard
                             currentCount={game.currentCount}
                             scores={scores}
-                            playerNames={{p1: p1Name, p2: p2Name}}
+                            playerNames={{ p1: p1Name, p2: p2Name }}
                         />
                         <TurnStatus
                             turnPlayer={game.turnPlayer}
                             phase={turnPhase}
-                            playerNames={{p1: p1Name, p2: p2Name}}
+                            playerNames={{ p1: p1Name, p2: p2Name }}
                         />
                     </div>
 
@@ -171,8 +172,8 @@ export default function LocalGamePage() {
                                     onPhaseChange={(phase) =>
                                         setTurnPhase(phase)
                                     }
-                                    onFinish={({audio}) => {
-                                        handleTurnSubmit({audio});
+                                    onFinish={({ audio }) => {
+                                        handleTurnSubmit({ audio });
                                         setTurnPhase("idle");
                                     }}
                                 />
@@ -182,5 +183,13 @@ export default function LocalGamePage() {
                 </div>
             </div>
         </GameLayout>
+    );
+}
+
+export default function LocalGamePage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center font-comic text-2xl animate-pulse">Loading Game...</div>}>
+            <LocalGameContent />
+        </Suspense>
     );
 }

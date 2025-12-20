@@ -1,0 +1,146 @@
+// import * as faceDetection from "@tensorflow-models/face-detection";
+// import "@tensorflow/tfjs-backend-webgl";
+// import * as tf from "@tensorflow/tfjs-core";
+
+declare global {
+    interface Window {
+        faceDetection: any;
+        tf: any;
+    }
+}
+
+export class FaceDetectorService {
+    private detector: any = null;
+    private modelLoadPromise: Promise<void> | null = null;
+    private isLoaded: boolean = false;
+
+    constructor() {
+        // We don't load immediately in constructor because scripts might not be ready.
+        // We load on first detect call or explicit load.
+    }
+
+    async loadModel(onStatusUpdate?: (status: string) => void) {
+        if (typeof window === "undefined") return;
+        if (this.isLoaded) return;
+
+        // Wait for MediaPipe FaceDetection global AND TFJS (required by wrapper)
+        const checkGlobals = () => window.faceDetection && window.tf;
+
+        onStatusUpdate?.("Loading scripts...");
+
+        if (!checkGlobals()) {
+            await new Promise<void>((resolve, reject) => {
+                let attempts = 0;
+                const timer = setInterval(() => {
+                    attempts++;
+                    const fd = window.faceDetection;
+                    const tf = window.tf;
+
+                    if (fd && tf) {
+                        clearInterval(timer);
+                        resolve();
+                    } else if (attempts > 300) { // 30 seconds timeout
+                        clearInterval(timer);
+                        console.error("Timeout Details - Missing Globals:", {
+                            faceDetection: !!fd,
+                            tf: !!tf
+                        });
+                        reject(new Error(`Timeout loading globals (FD:${!!fd}, TF:${!!tf}). Check console for details.`));
+                    }
+                }, 100);
+            });
+        }
+
+        const faceDetection = window.faceDetection;
+
+        onStatusUpdate?.("Initializing MediaPipe model...");
+        const model = faceDetection.SupportedModels.MediaPipeFaceDetector;
+        const detectorConfig = {
+            runtime: "mediapipe",
+            solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection",
+            maxFaces: 1,
+            modelType: "short",
+        };
+        this.detector = await faceDetection.createDetector(model, detectorConfig);
+        console.log("Face Detector Model Loaded via MediaPipe Runtime");
+        onStatusUpdate?.("Model Ready");
+        this.isLoaded = true;
+    }
+
+    async detect(video: HTMLVideoElement, onStatusUpdate?: (status: string) => void): Promise<any[]> {
+        if (!this.detector) {
+            if (!this.modelLoadPromise) {
+                this.modelLoadPromise = this.loadModel(onStatusUpdate);
+            }
+            try {
+                await this.modelLoadPromise;
+            } catch (err) {
+                console.error("Model load failed", err);
+                onStatusUpdate?.("Model Load Failed: " + String(err));
+                return [];
+            }
+        }
+
+        try {
+            const faces = await this.detector.estimateFaces(video, {
+                flipHorizontal: false,
+            });
+            return faces; // Returns simplified objects compared to typed lib, but structure is compatible
+        } catch (error) {
+            console.error("Detection error:", error);
+            return [];
+        }
+    }
+
+    /**
+     * Crop the face from the video element based on the bounding box.
+     * Adds margin.
+     */
+    async cropFace(
+        video: HTMLVideoElement,
+        box: any,
+        marginRatio: number = 0.2
+    ): Promise<Blob | null> {
+        const { xMin, yMin, width, height } = box;
+
+        // Correct coords just in case
+        const x = Math.max(0, xMin);
+        const y = Math.max(0, yMin);
+        const videoW = video.videoWidth;
+        const videoH = video.videoHeight;
+
+        // Add margin
+        const marginX = width * marginRatio;
+        const marginY = height * marginRatio;
+
+        let sx = x - marginX;
+        let sy = y - marginY;
+        let sWidth = width + marginX * 2;
+        let sHeight = height + marginY * 2;
+
+        // Clamp
+        if (sx < 0) sx = 0;
+        if (sy < 0) sy = 0;
+        if (sx + sWidth > videoW) sWidth = videoW - sx;
+        if (sy + sHeight > videoH) sHeight = videoH - sy;
+
+        if (sWidth <= 0 || sHeight <= 0) return null;
+
+        // Draw to canvas
+        const canvas = document.createElement("canvas");
+        canvas.width = sWidth;
+        canvas.height = sHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+
+        ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, sWidth, sHeight);
+
+        return new Promise((resolve) => {
+            canvas.toBlob((blob) => {
+                resolve(blob);
+            }, "image/jpeg", 0.9);
+        });
+    }
+}
+
+export const faceDetectorService = new FaceDetectorService();
