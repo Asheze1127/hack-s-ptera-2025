@@ -2,7 +2,7 @@
 
 @theme {
     --font-sans: "Inter", sans-serif;
-    --font-comic: "Comic Sans MS", "Chalkboard SE", sans-serif;
+    --font-comic: "HGP創英丸ﾎﾟｯﾌﾟ体", "Comic Sans MS", "Chalkboard SE", sans-serif;
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);

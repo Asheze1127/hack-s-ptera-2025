@@ -8,7 +8,7 @@ export type TurnRecord = {
     advance: number;
     mustBeBaka: boolean;
     score: number;
-    image?: Blob;
+    image?: Blob | string;
     audio?: Blob;
 };
 

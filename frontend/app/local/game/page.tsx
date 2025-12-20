@@ -153,7 +153,7 @@ export default function LocalGamePage() {
                     {!game.isFinished && (
                         <>
                             <div className="cartoon-card p-4 bg-accent/20 flex flex-col items-center gap-2">
-                                <h2 className="font-black text-lg border-b-4 border-black pb-1">
+                                <h2 className="font-comic text-lg border-b-4 border-black pb-1">
                                     アクション
                                 </h2>
                                 <AdvanceSelector
@@ -164,7 +164,7 @@ export default function LocalGamePage() {
                             </div>
 
                             <div className="cartoon-card p-4 bg-secondary/20 flex flex-col items-center gap-2">
-                                <h2 className="font-black text-lg border-b-4 border-black pb-1">
+                                <h2 className="font-comic text-lg border-b-4 border-black pb-1">
                                     ボイス
                                 </h2>
                                 <RecorderPanel

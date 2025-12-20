@@ -16,11 +16,11 @@ export default function TurnStatus({
     return (
         <div className="cartoon-card p-4 flex items-center justify-between bg-white relative">
             <div className="flex items-center gap-3">
-                <div className="font-black text-sm uppercase tracking-wider border-b-2 border-dashed border-gray-400">
+                <div className="font-comic text-sm uppercase tracking-wider border-b-2 border-dashed border-gray-400">
                     手番
                 </div>
                 <div
-                    className={`px-4 py-1 rounded-full font-black text-sm border-2 border-black shadow-[2px_2px_0_0_black] ${
+                    className={`px-4 py-1 rounded-full font-comic text-sm border-2 border-black shadow-[2px_2px_0_0_black] ${
                         turnPlayer === "p1"
                             ? "bg-primary text-black"
                             : "bg-secondary text-black"

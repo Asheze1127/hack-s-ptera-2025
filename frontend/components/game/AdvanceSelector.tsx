@@ -18,7 +18,7 @@ export default function AdvanceSelector({value, onChange, disabled}: Props) {
 
     return (
         <div className="cartoon-card p-4 flex flex-col items-center gap-2 bg-white">
-            <div className="font-black text-xs uppercase tracking-widest border-b-2 border-black">
+            <div className="font-comic text-xs uppercase tracking-widest border-b-2 border-black">
                 進める数
             </div>
             <div className="flex items-center gap-4">
@@ -31,7 +31,7 @@ export default function AdvanceSelector({value, onChange, disabled}: Props) {
                 </button>
 
                 <div className="w-16 h-16 rounded-full border-4 border-black bg-accent flex items-center justify-center shadow-[4px_4px_0_0_black] relative">
-                    <span className="text-4xl font-black text-black">
+                    <span className="text-4xl font-comic text-black">
                         {value}
                     </span>
                 </div>

@@ -92,14 +92,25 @@ export default function OnlineGamePage({
         return () => window.removeEventListener("storage", handleStorage);
     }, [roomId]);
 
-    const handleTurnSubmit = (payload?: {image?: Blob; audio?: Blob}) => {
+    const handleTurnSubmit = async (payload?: {image?: Blob; audio?: Blob}) => {
         // Calculate next state based on current game state
         // Since this is triggered by user action on their turn, 'game' should be up to date
         const start = game.currentCount;
         const end = nextCount(start, advance);
         const isFinished = isGameFinished(end);
 
-        const nextState = {
+        let imageBase64: string | undefined;
+        if (payload?.image) {
+            try {
+                const buffer = await payload.image.arrayBuffer();
+                const base64 = Buffer.from(buffer).toString("base64");
+                imageBase64 = `data:${payload.image.type};base64,${base64}`;
+            } catch (e) {
+                console.error("Failed to convert image to base64", e);
+            }
+        }
+
+        const nextState: GameState = {
             currentCount: end,
             turnPlayer: nextPlayer(game.turnPlayer),
             records: [
@@ -111,8 +122,8 @@ export default function OnlineGamePage({
                     advance,
                     mustBeBaka: mustBeBaka(start, advance),
                     score: Math.floor(Math.random() * 11), // Random score
-                    image: undefined, // Cannot share Blob via localStorage
-                    audio: undefined,
+                    image: imageBase64, // Shareable Base64 string
+                    audio: undefined, // Cannot share Blob via localStorage
                 },
             ],
             isFinished,
@@ -122,15 +133,21 @@ export default function OnlineGamePage({
         setGame(nextState);
 
         // 2. Broadcast to opponent
-        localStorage.setItem(
-            EVENT_KEY,
-            JSON.stringify({
-                roomId: roomId,
-                type: "TURN_UPDATE",
-                payload: nextState,
-                timestamp: Date.now(),
-            }),
-        );
+        try {
+            localStorage.setItem(
+                EVENT_KEY,
+                JSON.stringify({
+                    roomId: roomId,
+                    type: "TURN_UPDATE",
+                    payload: nextState,
+                    timestamp: Date.now(),
+                }),
+            );
+        } catch (e) {
+            console.error("Failed to broadcast turn (likely too large)", e);
+            // Fallback: Broadcast without image if quota exceeded?
+            // For now just error log.
+        }
 
         // 3. Save result if finished
         if (isFinished) {
@@ -191,7 +208,7 @@ export default function OnlineGamePage({
                     </div>
 
                     <div className="cartoon-card p-4 bg-accent/20 flex flex-col items-center gap-2">
-                        <h2 className="font-black text-lg border-b-4 border-black pb-1">
+                        <h2 className="font-comic text-lg border-b-4 border-black pb-1">
                             アクション
                         </h2>
                         <AdvanceSelector
@@ -206,22 +223,17 @@ export default function OnlineGamePage({
                     </div>
 
                     <div className="cartoon-card p-4 bg-secondary/20 flex flex-col items-center gap-2">
-                        <h2 className="font-black text-lg border-b-4 border-black pb-1">
+                        <h2 className="font-comic text-lg border-b-4 border-black pb-1">
                             ボイス
                         </h2>
-                        {isMyTurn ? (
-                            <RecorderPanel
-                                onPhaseChange={(phase) => setTurnPhase(phase)}
-                                onFinish={({audio}) => {
-                                    handleTurnSubmit({audio});
-                                    setTurnPhase("idle");
-                                }}
-                            />
-                        ) : (
-                            <div className="text-gray-500 font-bold p-4 text-center">
-                                待機中...
-                            </div>
-                        )}
+                        <RecorderPanel
+                            disabled={!isMyTurn}
+                            onPhaseChange={(phase) => setTurnPhase(phase)}
+                            onFinish={async ({audio, image}) => {
+                                await handleTurnSubmit({audio, image});
+                                setTurnPhase("idle");
+                            }}
+                        />
                     </div>
                 </div>
 
