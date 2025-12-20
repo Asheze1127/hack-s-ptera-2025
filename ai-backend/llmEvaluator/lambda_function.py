@@ -322,6 +322,19 @@ JSON形式で返してください:
                 "timestamp": datetime.now().isoformat(),
             }
 
+            # Firebase Storageに評価結果を保存
+            try:
+                evaluation_path = f"rooms/{room_id}/{player_uuid}/turns/{count_number}/evaluation.json"
+                blob = fb_bucket.blob(evaluation_path)
+                blob.upload_from_string(
+                    json.dumps(result, ensure_ascii=False, indent=2),
+                    content_type="application/json"
+                )
+                print(f"✅ Saved evaluation to Firebase: {evaluation_path}")
+            except Exception as e:
+                print(f"⚠️  Failed to save evaluation to Firebase: {e}")
+                # 保存失敗してもレスポンスは返す
+
             return {
                 "statusCode": 200,
                 "headers": {
@@ -337,23 +350,35 @@ JSON形式で返してください:
 
             traceback.print_exc()
             # エラー時は簡易判定
+            fallback_result = {
+                "turn_id": turn_id,
+                "count_number": count_number,
+                "nabeatsu_numbers": nabeatsu_numbers,
+                "evaluation": {
+                    "success": len(results) > 0 and len(features) > 0,
+                    "score": 50,
+                    "comment": f"LLM判定エラー: {str(e)}",
+                },
+                "images_analyzed": len(results),
+                "error": str(e),
+                "timestamp": datetime.now().isoformat(),
+            }
+            
+            # エラー時もFirebaseに保存
+            try:
+                evaluation_path = f"rooms/{room_id}/{player_uuid}/turns/{count_number}/evaluation.json"
+                blob = fb_bucket.blob(evaluation_path)
+                blob.upload_from_string(
+                    json.dumps(fallback_result, ensure_ascii=False, indent=2),
+                    content_type="application/json"
+                )
+                print(f"✅ Saved fallback evaluation to Firebase: {evaluation_path}")
+            except Exception as save_error:
+                print(f"⚠️  Failed to save fallback evaluation: {save_error}")
+            
             return {
                 "statusCode": 200,
-                "body": json.dumps(
-                    {
-                        "turn_id": turn_id,
-                        "count_number": count_number,
-                        "nabeatsu_numbers": nabeatsu_numbers,
-                        "evaluation": {
-                            "success": len(results) > 0 and len(features) > 0,
-                            "score": 50,
-                            "comment": f"LLM判定エラー: {str(e)}",
-                        },
-                        "images_analyzed": len(results),
-                        "error": str(e),
-                        "timestamp": datetime.now().isoformat(),
-                    }
-                ),
+                "body": json.dumps(fallback_result),
             }
 
     except Exception as e:
