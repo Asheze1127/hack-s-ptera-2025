@@ -295,19 +295,33 @@ def lambda_handler(event, context):
             "timestamp": datetime.now().isoformat(),
         }
 
-        # Firebase Storageに結果を保存
-        # パス: rooms/{room_id}/{player_uuid}/turns/{turn_id}/result/{timestamp}.json
-        result_path = f"rooms/{room_id}/{player_uuid}/turns/{turn_id}/result/{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        # Result Path Strategy: Derive from image_path to ensure consistency with Frontend structure
+        if image_path:
+             # image_path: rooms/A/B/turns/1/images/img.jpg
+             # Goal: rooms/A/B/turns/1/result/timestamp.json
+             # or rooms/A/B/turns/1/result/img_uuid.json
+             
+             # Get parent directory of images (i.e., turns/1)
+             # Start: rooms/A/B/turns/1/images/img.jpg
+             image_dir = os.path.dirname(image_path) # .../images
+             turn_dir = os.path.dirname(image_dir)   # .../turns/1
+             
+             # Save to 'result' folder under the turn
+             result_filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+             result_path = f"{turn_dir}/result/{result_filename}"
+        else:
+             # Fallback
+             result_path = f"rooms/{room_id}/{player_uuid}/turns/{turn_id}/result/{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+
         print(f"💾 Saving result to Firebase Storage: {result_path}")
         result_blob = fb_bucket.blob(result_path)
         result_blob.upload_from_string(
             json.dumps(result_data, indent=2), content_type="application/json"
         )
         print(f"✅ Result saved to Firebase Storage: {result_path}")
-
-        # 結果を公開URLとして取得可能にする
+        
+        # Make public
         result_blob.make_public()
-        print(f"✅ Result made public: {result_blob.public_url}")
 
         # レスポンス（結果の保存場所を返す）
         response_body = {

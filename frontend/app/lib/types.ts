@@ -10,6 +10,11 @@ export type TurnRecord = {
     score: number;
     image?: Blob | string;
     audio?: Blob;
+    evaluation?: {
+        success: boolean;
+        score: number;
+        comment: string;
+    };
 };
 
 export type GameState = {

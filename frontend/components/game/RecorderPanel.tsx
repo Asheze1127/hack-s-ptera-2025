@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square, Check } from "lucide-react";
 import { FaceCapture, FaceCaptureHandle } from "../FaceCapture";
+import { evaluateTurn } from "@/services/llmEvaluator";
 
 type Props = {
-    onFinish?: (data: { audio: Blob; image?: Blob }) => void;
+    onFinish?: (data: { audio: Blob; image?: Blob; evaluation?: any }) => void;
     onPhaseChange?: (phase: "recording" | "ready") => void;
     disabled?: boolean;
-    // New props for FaceCapture
     roomId: string;
     playerUuid: string;
     turnId: string;
@@ -31,6 +31,7 @@ export default function RecorderPanel({
     const [recording, setRecording] = useState(false);
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
     const [imageBlob, setImageBlob] = useState<Blob | null>(null);
+    const [isEvaluating, setIsEvaluating] = useState(false);
 
     const [error, setError] = useState<string | null>(null);
 
@@ -82,11 +83,26 @@ export default function RecorderPanel({
         onPhaseChange?.("ready");
     }
 
-    function finish() {
+    async function finish() {
         if (audioBlob) {
-            onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
-            setAudioBlob(null);
-            setImageBlob(null);
+            setIsEvaluating(true);
+            try {
+                // Trigger AI Evaluation
+                const evaluation = await evaluateTurn(roomId, playerUuid, turnId, countNumber);
+                onFinish?.({
+                    audio: audioBlob,
+                    image: imageBlob || undefined,
+                    evaluation
+                });
+            } catch (e) {
+                console.error("Evaluation failed", e);
+                // Fallback allow finish without eval
+                onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
+            } finally {
+                setIsEvaluating(false);
+                setAudioBlob(null);
+                setImageBlob(null);
+            }
         }
     }
 
@@ -158,17 +174,25 @@ export default function RecorderPanel({
 
             <button
                 onClick={finish}
-                disabled={!audioBlob || disabled}
+                disabled={!audioBlob || disabled || isEvaluating}
                 className={`
             cartoon-btn px-6 py-2 flex items-center gap-2
-            ${audioBlob && !disabled
+            ${audioBlob && !disabled && !isEvaluating
                         ? "bg-accent text-black hover:bg-cyan-300"
                         : "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none border-gray-400"
                     }
         `}
             >
-                <Check className="w-5 h-5 stroke-4" />
-                <span className="uppercase tracking-wider font-comic font-light text-sm">送信！</span>
+                {isEvaluating ? (
+                    <span className="animate-pulse">AI審査中...</span>
+                ) : (
+                    <>
+                        <Check className="w-5 h-5 stroke-4" />
+                        <span className="uppercase tracking-wider font-comic font-light text-sm">
+                            送信！ & AI審査
+                        </span>
+                    </>
+                )}
             </button>
         </div>
     );

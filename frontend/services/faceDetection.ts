@@ -89,9 +89,19 @@ export class FaceDetectorService {
             }
             try {
                 await this.modelLoadPromise;
-            } catch (err) {
-                console.error("Model load failed", err);
-                onStatusUpdate?.("Model Load Failed: " + String(err));
+            } catch (error) {
+                // Retry logic: Force reload if detection fails (e.g., context lost)
+                if (String(error).includes("Tensor") || String(error).includes("undefined")) {
+                    console.warn("Transient detection error (Tensor/Undefined), reloading detector...", error);
+                    this.detector = null;
+                    this.isLoaded = false;
+                    this.modelLoadPromise = null;
+                    // Add a small delay to allow scripts/state to stabilize
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                } else {
+                    console.error("Model load failed", error); // Changed from "Detection error" to "Model load failed" for clarity
+                }
+                onStatusUpdate?.("Model Load Failed: " + String(error)); // Keep status update
                 return [];
             }
         }

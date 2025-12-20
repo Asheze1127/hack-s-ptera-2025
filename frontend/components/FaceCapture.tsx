@@ -44,6 +44,7 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
     const isProcessing = useRef<boolean>(false);
     const requestRef = useRef<number | null>(null);
     const batchBuffer = useRef<Blob[]>([]);
+    const totalCapturedBlobs = useRef<Blob[]>([]); // New ref for all blobs in session
 
     React.useImperativeHandle(ref, () => ({
         startCapture: () => {
@@ -63,6 +64,8 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
         try {
             // Reset buffer on start
             batchBuffer.current = [];
+            totalCapturedBlobs.current = [];
+            lastUploadTime.current = Date.now(); // Reset timer
 
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: {
@@ -100,14 +103,23 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
 
     const stopCameraAndUploadBatch = async () => {
         stopCamera();
-        if (batchBuffer.current.length > 0) {
-            setStatus(`Uploading batch (${batchBuffer.current.length} images)...`);
-            await uploadBatchAndAnalyze(batchBuffer.current);
-            setStatus("Batch processing started.");
-            if (onBatchComplete) onBatchComplete(batchBuffer.current);
+
+        // Select only the LAST 6 images for analysis
+        // This avoids 429 Rate Limits and focuses on the final/best reaction
+        const allBlobs = totalCapturedBlobs.current;
+        const recentBlobs = allBlobs.slice(-6);
+
+        if (recentBlobs.length > 0) {
+            setStatus(`Uploading recent ${recentBlobs.length} images (from ${allBlobs.length} captured)...`);
+            await uploadBatchAndAnalyze(recentBlobs);
         } else {
-            setStatus("No faces detected in batch.");
+            console.warn("No images captured to analyze.");
         }
+
+        batchBuffer.current = []; // Clear buffer
+
+        setStatus("Batch processing complete.");
+        if (onBatchComplete) onBatchComplete(totalCapturedBlobs.current);
     };
 
     const processFrame = useCallback(async () => {
@@ -139,11 +151,15 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
                             // Always crop and buffer every 0.5s detection
                             const blob = await faceDetectorService.cropFace(video, box as any, 0.2);
                             if (blob) {
+                                // Buffer for final selection (recent 6)
                                 batchBuffer.current.push(blob);
-                                setDebugInfo(`Buffered: ${batchBuffer.current.length}`);
-                                // Optional: Safety limit
-                                if (batchBuffer.current.length >= 20) {
-                                    // Auto-stop if too many? Or just shift? Let's keep it simple for now.
+                                totalCapturedBlobs.current.push(blob);
+                                setDebugInfo(`Captured: ${totalCapturedBlobs.current.length} (Will analyze last 6)`);
+
+                                // Optional: Safety limit (total)
+                                if (totalCapturedBlobs.current.length >= 200) {
+                                    // Safety cap to prevent memory issues for very long turns
+                                    // maybe stop capture?
                                 }
                             }
 
@@ -256,12 +272,23 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
 
             const payload = { inputs };
 
-            await fetch(apiEndpoint, {
+            console.log("Triggering Step Functions...", {
+                endpoint: apiEndpoint,
+                inputsCount: inputs.length,
+                payloadSample: JSON.stringify(payload).slice(0, 200) + "..."
+            });
+
+            const response = await fetch(apiEndpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
             });
-            console.log(`Triggered batch analysis for ${inputs.length} images`);
+
+            if (!response.ok) {
+                console.error("SFN Trigger Error:", response.status, await response.text());
+            } else {
+                console.log(`Triggered batch analysis for ${inputs.length} images`);
+            }
 
         } catch (error) {
             console.error("Batch upload failed:", error);

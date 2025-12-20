@@ -53,53 +53,42 @@ docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO_NAME:lat
 echo ""
 echo "⚡ 6. Lambda関数を設定中..."
 
+# Firebase Credentials読み込み
+FIREBASE_CONF_PATH="../config/firebaseconf.json"
+if [ -f "$FIREBASE_CONF_PATH" ]; then
+    echo "   🔑 Firebase設定を読み込み中..."
+    FIREBASE_CREDENTIALS=$(cat "$FIREBASE_CONF_PATH" | jq -c .)
+else
+    echo "   ⚠️ Firebase設定ファイルが見つかりません: $FIREBASE_CONF_PATH"
+    FIREBASE_CREDENTIALS=""
+fi
+
 # Lambda実行ロールのARNを取得または作成
 ROLE_NAME="llm-evaluator-lambda-role"
 ROLE_ARN=$(aws iam get-role --role-name $ROLE_NAME --query 'Role.Arn' --output text 2>/dev/null || echo "")
 
 if [ -z "$ROLE_ARN" ]; then
     echo "   Lambda実行ロールを作成中..."
-    
-    # 信頼ポリシー
     cat > trust-policy.json <<EOF
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
-      "Principal": {
-        "Service": "lambda.amazonaws.com"
-      },
+      "Principal": { "Service": "lambda.amazonaws.com" },
       "Action": "sts:AssumeRole"
     }
   ]
 }
 EOF
-    
-    # ロールを作成
-    ROLE_ARN=$(aws iam create-role \
-        --role-name $ROLE_NAME \
-        --assume-role-policy-document file://trust-policy.json \
-        --query 'Role.Arn' \
-        --output text)
-    
-    # 基本実行ポリシーをアタッチ
-    aws iam attach-role-policy \
-        --role-name $ROLE_NAME \
-        --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-    
+    ROLE_ARN=$(aws iam create-role --role-name $ROLE_NAME --assume-role-policy-document file://trust-policy.json --query 'Role.Arn' --output text)
+    aws iam attach-role-policy --role-name $ROLE_NAME --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
     rm trust-policy.json
-    
     echo "   ⏳ ロールの反映を待機中（10秒）..."
     sleep 10
-    
-    echo "   ✅ Lambda実行ロールを作成しました"
-else
-    echo "   ✅ Lambda実行ロールは既に存在します"
 fi
 
-# Bedrockアクセス権限を追加 (毎回確実に設定)
-echo "   Bedrockアクセス権限を設定中..."
+# Bedrockアクセス権限
 cat > bedrock-policy.json <<EOF
 {
     "Version": "2012-10-17",
@@ -112,13 +101,8 @@ cat > bedrock-policy.json <<EOF
     ]
 }
 EOF
-aws iam put-role-policy \
-    --role-name $ROLE_NAME \
-    --policy-name BedrockInvokePolicy \
-    --policy-document file://bedrock-policy.json
-
+aws iam put-role-policy --role-name $ROLE_NAME --policy-name BedrockInvokePolicy --policy-document file://bedrock-policy.json
 rm bedrock-policy.json
-echo "   ✅ Bedrockアクセス権限を設定しました"
 
 # Lambda関数を作成または更新
 if aws lambda get-function --function-name $FUNCTION_NAME --region $AWS_REGION > /dev/null 2>&1; then
@@ -126,9 +110,16 @@ if aws lambda get-function --function-name $FUNCTION_NAME --region $AWS_REGION >
     aws lambda update-function-code \
         --function-name $FUNCTION_NAME \
         --image-uri $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO_NAME:latest \
-        --region $AWS_REGION
+        --region $AWS_REGION > /dev/null
     
-    echo "   ✅ Lambda関数を更新しました"
+    echo "   ⏳ 更新待機中..."
+    aws lambda wait function-updated --function-name $FUNCTION_NAME
+
+    echo "   環境変数を更新中..."
+    aws lambda update-function-configuration \
+        --function-name $FUNCTION_NAME \
+        --environment "Variables={FIREBASE_CREDENTIALS='$FIREBASE_CREDENTIALS',FIREBASE_STORAGE_BUCKET='nabeatsu-8aa81.firebasestorage.app'}" \
+        --region $AWS_REGION > /dev/null
 else
     echo "   Lambda関数を作成中..."
     aws lambda create-function \
@@ -138,26 +129,70 @@ else
         --role $ROLE_ARN \
         --timeout 60 \
         --memory-size 512 \
+        --environment "Variables={FIREBASE_CREDENTIALS='$FIREBASE_CREDENTIALS',FIREBASE_STORAGE_BUCKET='nabeatsu-8aa81.firebasestorage.app'}" \
+        --region $AWS_REGION > /dev/null
+fi
+
+# API Gateway統合 (既存のGatewayを使用)
+echo ""
+echo "🔗 7. API Gatewayと統合中..."
+API_NAME="henngao-analysis-api"
+API_ID=$(aws apigatewayv2 get-apis --region $AWS_REGION | jq -r ".Items[] | select(.Name==\"$API_NAME\") | .ApiId")
+
+if [ -z "$API_ID" ]; then
+    echo "❌ エラー: API Gateway ($API_NAME) が見つかりません。先にStep Functionsをデプロイしてください。"
+    exit 1
+fi
+
+echo "   API ID: $API_ID"
+LAMBDA_INVOKE_ARN=$(aws lambda get-function --function-name $FUNCTION_NAME --query 'Configuration.FunctionArn' --output text)
+
+# 権限追加
+aws lambda add-permission \
+    --function-name $FUNCTION_NAME \
+    --statement-id "apigateway-invoke-eval-$(date +%s)" \
+    --action "lambda:InvokeFunction" \
+    --principal "apigateway.amazonaws.com" \
+    --source-arn "arn:aws:execute-api:$AWS_REGION:$AWS_ACCOUNT_ID:$API_ID/*/*/evaluate" 2>/dev/null || true
+
+# 統合
+echo "   統合を設定中..."
+INTEGRATION_ID=$(aws apigatewayv2 get-integrations --api-id $API_ID --region $AWS_REGION | jq -r ".Items[] | select(.IntegrationUri==\"$LAMBDA_INVOKE_ARN\") | .IntegrationId")
+
+if [ -z "$INTEGRATION_ID" ] || [ "$INTEGRATION_ID" == "null" ]; then
+    INTEGRATION_ID=$(aws apigatewayv2 create-integration \
+        --api-id $API_ID \
+        --integration-type AWS_PROXY \
+        --integration-uri $LAMBDA_INVOKE_ARN \
+        --payload-format-version 2.0 \
         --region $AWS_REGION \
-        --environment "Variables={FIREBASE_CREDENTIALS='',FIREBASE_STORAGE_BUCKET='nabeatsu-8aa81.firebasestorage.app',KYUTECH_AI_API_URL='https://aisvr221.aikb.kyutech.ac.jp/api/generate',KYUTECH_AI_API_PASSWORD=''}"
-    
-    echo "   ✅ Lambda関数を作成しました"
+        --query 'IntegrationId' \
+        --output text)
+fi
+
+# ルート作成 (POST /evaluate)
+ROUTE_ID=$(aws apigatewayv2 get-routes --api-id $API_ID --region $AWS_REGION --query "Items[?RouteKey=='POST /evaluate'].RouteId" --output text)
+
+if [ -z "$ROUTE_ID" ]; then
+    aws apigatewayv2 create-route \
+        --api-id $API_ID \
+        --route-key "POST /evaluate" \
+        --target "integrations/$INTEGRATION_ID" \
+        --region $AWS_REGION > /dev/null
+    echo "   ✅ ルートを作成しました: POST /evaluate"
+else
+    echo "   ✅ ルートは既に存在します: POST /evaluate"
+    # Update target just in case
+    aws apigatewayv2 update-route \
+        --api-id $API_ID \
+        --route-id $ROUTE_ID \
+        --target "integrations/$INTEGRATION_ID" \
+        --region $AWS_REGION > /dev/null
 fi
 
 echo ""
 echo "✅ デプロイ完了！"
-echo ""
-echo "📝 次のステップ:"
-echo "   1. Lambda関数の環境変数を設定"
-echo "      aws lambda update-function-configuration \\"
-echo "        --function-name $FUNCTION_NAME \\"
-echo "        --environment 'Variables={FIREBASE_CREDENTIALS=\"{...}\",FIREBASE_STORAGE_BUCKET=\"nabeatsu-8aa81.firebasestorage.app\",KYUTECH_AI_API_URL=\"https://aisvr221.aikb.kyutech.ac.jp/api/generate\",KYUTECH_AI_API_PASSWORD=\"Your-Pass-Word\"}' \\"
-echo "        --region $AWS_REGION"
-echo ""
-echo "🧪 テスト:"
-echo "   aws lambda invoke \\"
-echo "     --function-name $FUNCTION_NAME \\"
-echo "     --payload '{\"body\":\"{\\\"room_id\\\":\\\"test-room\\\",\\\"player_uuid\\\":\\\"player-001\\\",\\\"turn_id\\\":\\\"turn-001\\\",\\\"count_number\\\":\\\"1-5\\\"}\"}' \\"
-echo "     --region $AWS_REGION \\"
-echo "     response.json"
+API_ENDPOINT=$(aws apigatewayv2 get-api --api-id $API_ID --region $AWS_REGION --query 'ApiEndpoint' --output text)
+echo "URL: $API_ENDPOINT/evaluate"
+
 
