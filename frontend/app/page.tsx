@@ -15,7 +15,7 @@ export default function HomePage() {
                 </h1>
             </div>
 
-            <nav className="flex flex-col gap-4 w-full">
+            <nav className="flex flex-col gap-8 w-full">
                 <Link
                     href="/local/setup"
                     className="w-full group"

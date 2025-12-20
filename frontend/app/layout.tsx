@@ -7,7 +7,7 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
         <html lang="ja">
             <body className="antialiased selection:bg-black selection:text-white">
                 <header className="fixed top-0 left-0 right-0 z-50 border-b-4 border-black bg-white">
-                    <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+                    <div className="w-full px-4 h-16 flex items-center justify-between">
                         <Link
                             href="/"
                             className="text-2xl font-black uppercase tracking-tighter italic text-black hover:text-primary transition-colors transform hover:-rotate-2"
@@ -19,7 +19,7 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
                         </nav>
                     </div>
                 </header>
-                <main className="max-w-4xl mx-auto px-4 pt-20 pb-4 min-h-screen flex flex-col items-center">
+                <main className="max-w-4xl mx-auto px-4 pt-20 pb-4 min-h-screen flex flex-col items-center justify-start">
                     {children}
                 </main>
             </body>
