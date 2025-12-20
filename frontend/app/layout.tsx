@@ -1,17 +1,19 @@
-import "./globals.css";
-import {Inter} from "next/font/google";
+// app/layout.tsx
+import Link from "next/link";
 
-const inter = Inter({subsets: ["latin"]});
-
-export const metadata = {
-    title: "4の支配 - The Universe of Four",
-    description: "正解のないバカを競え",
-};
-
-export default function RootLayout({children}: {children: React.ReactNode}) {
-    return (
-        <html lang="ja">
-            <body className={inter.className}>{children}</body>
-        </html>
-    );
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="ja">
+      <body>
+        <header style={{ padding: 16, borderBottom: "1px solid #ccc" }}>
+          <Link href="/">宇宙のナベアツバトル</Link>
+        </header>
+        <main style={{ padding: 16 }}>{children}</main>
+      </body>
+    </html>
+  );
 }
