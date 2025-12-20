@@ -1,0 +1,92 @@
+{
+    "Comment": "変顔分析パイプライン - バッチ処理",
+    "StartAt": "ProcessFaceBatch",
+    "States": {
+        "ProcessFaceBatch": {
+            "Type": "Map",
+            "ItemsPath": "$.inputs",
+            "ItemProcessor": {
+                "ProcessorConfig": {
+                    "Mode": "INLINE"
+                },
+                "StartAt": "ParallelAnalysis",
+                "States": {
+                    "ParallelAnalysis": {
+                        "Type": "Parallel",
+                        "Branches": [
+                            {
+                                "StartAt": "EmotionDetection",
+                                "States": {
+                                    "EmotionDetection": {
+                                        "Type": "Task",
+                                        "Resource": "arn:aws:states:::lambda:invoke",
+                                        "Parameters": {
+                                            "FunctionName": "emotion-detector",
+                                            "Payload": {
+                                                "body": {
+                                                    "room_id.$": "$.room_id",
+                                                    "player_uuid.$": "$.player_uuid",
+                                                    "turn_id.$": "$.turn_id",
+                                                    "count_number.$": "$.count_number",
+                                                    "image_uuid.$": "$.image_uuid",
+                                                    "image_path.$": "$.image_path"
+                                                }
+                                            }
+                                        },
+                                        "ResultSelector": {
+                                            "statusCode.$": "$.Payload.statusCode",
+                                            "body.$": "$.Payload.body"
+                                        },
+                                        "End": true
+                                    }
+                                }
+                            },
+                            {
+                                "StartAt": "FaceFeatureAnalysis",
+                                "States": {
+                                    "FaceFeatureAnalysis": {
+                                        "Type": "Task",
+                                        "Resource": "arn:aws:states:::lambda:invoke",
+                                        "Parameters": {
+                                            "FunctionName": "face-feature-analyzer",
+                                            "Payload": {
+                                                "body": {
+                                                    "room_id.$": "$.room_id",
+                                                    "player_uuid.$": "$.player_uuid",
+                                                    "turn_id.$": "$.turn_id",
+                                                    "count_number.$": "$.count_number",
+                                                    "image_uuid.$": "$.image_uuid",
+                                                    "image_path.$": "$.image_path"
+                                                }
+                                            }
+                                        },
+                                        "ResultSelector": {
+                                            "statusCode.$": "$.Payload.statusCode",
+                                            "body.$": "$.Payload.body"
+                                        },
+                                        "End": true
+                                    }
+                                }
+                            }
+                        ],
+                        "ResultPath": "$.analysis_results",
+                        "Next": "MergeResults"
+                    },
+                    "MergeResults": {
+                        "Type": "Pass",
+                        "Parameters": {
+                            "room_id.$": "$.room_id",
+                            "player_uuid.$": "$.player_uuid",
+                            "turn_id.$": "$.turn_id",
+                            "count_number.$": "$.count_number",
+                            "emotion_result.$": "States.StringToJson($.analysis_results[0].body)",
+                            "features_result.$": "States.StringToJson($.analysis_results[1].body)"
+                        },
+                        "End": true
+                    }
+                }
+            },
+            "End": true
+        }
+    }
+}
