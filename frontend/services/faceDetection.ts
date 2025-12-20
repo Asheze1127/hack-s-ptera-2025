@@ -52,6 +52,21 @@ export class FaceDetectorService {
         }
 
         const faceDetection = window.faceDetection;
+        const tf = window.tf;
+
+        onStatusUpdate?.("Initializing TFJS...");
+        await tf.ready();
+        console.log(`TFJS Version: ${tf.version.tfjs}, Backend: ${tf.getBackend()}`);
+
+        // Ensure backend is ready (webgl is preferred)
+        if (tf.getBackend() !== 'webgl') {
+            try {
+                await tf.setBackend('webgl');
+                console.log("Set backend to webgl");
+            } catch (e) {
+                console.warn("Failed to set webgl backend, continuing with default:", e);
+            }
+        }
 
         onStatusUpdate?.("Initializing MediaPipe model...");
         const model = faceDetection.SupportedModels.MediaPipeFaceDetector;

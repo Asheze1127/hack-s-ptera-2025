@@ -134,6 +134,9 @@ function LocalGameContent() {
         }
     }, [game.isFinished, router, p1Name, p2Name]);
 
+    // Generate unique session ID for this game
+    const [sessionId] = useState(() => `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+
     return (
         <GameLayout>
             <div className="flex flex-col gap-4 w-full">
@@ -172,10 +175,14 @@ function LocalGameContent() {
                                     onPhaseChange={(phase) =>
                                         setTurnPhase(phase)
                                     }
-                                    onFinish={({ audio }) => {
-                                        handleTurnSubmit({ audio });
+                                    onFinish={({ audio, image }) => {
+                                        handleTurnSubmit({ audio, image });
                                         setTurnPhase("idle");
                                     }}
+                                    roomId={sessionId}
+                                    playerUuid={game.turnPlayer === "p1" ? p1Name : p2Name}
+                                    turnId={game.records.length.toString()}
+                                    countNumber={`${game.currentCount + 1}-${game.currentCount + advance}`}
                                 />
                             </div>
                         </>

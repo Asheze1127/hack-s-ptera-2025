@@ -1,21 +1,21 @@
 "use client";
 
-import {useState, useEffect, use} from "react";
-import {useRouter} from "next/navigation";
+import { useState, useEffect, use } from "react";
+import { useRouter } from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
 import AdvanceSelector from "@/components/game/AdvanceSelector";
 import RecorderPanel from "@/components/game/RecorderPanel";
 import ResultPanel from "@/components/game/ResultPanel";
-import {GameState} from "@/app/lib/types";
+import { GameState } from "@/app/lib/types";
 import {
     nextCount,
     nextPlayer,
     mustBeBaka,
     isGameFinished,
 } from "@/app/lib/gameRules";
-import {saveGameResult} from "@/app/lib/history";
+import { saveGameResult } from "@/app/lib/history";
 
 type TurnPhase = "idle" | "recording" | "ready";
 
@@ -26,12 +26,12 @@ export default function OnlineGamePage({
     params,
     searchParams,
 }: {
-    params: Promise<{roomId: string}>;
-    searchParams: Promise<{p1?: string; p2?: string; role?: "p1" | "p2"}>;
+    params: Promise<{ roomId: string }>;
+    searchParams: Promise<{ p1?: string; p2?: string; role?: "p1" | "p2" }>;
 }) {
     const router = useRouter();
-    const {roomId} = use(params);
-    const {p1, p2, role} = use(searchParams);
+    const { roomId } = use(params);
+    const { p1, p2, role } = use(searchParams);
     const playerNames = {
         p1: p1 || "プレイヤー1",
         p2: p2 || "プレイヤー2",
@@ -92,7 +92,7 @@ export default function OnlineGamePage({
         return () => window.removeEventListener("storage", handleStorage);
     }, [roomId]);
 
-    const handleTurnSubmit = async (payload?: {image?: Blob; audio?: Blob}) => {
+    const handleTurnSubmit = async (payload?: { image?: Blob; audio?: Blob }) => {
         // Calculate next state based on current game state
         // Since this is triggered by user action on their turn, 'game' should be up to date
         const start = game.currentCount;
@@ -163,8 +163,8 @@ export default function OnlineGamePage({
                     finalP1Score > finalP2Score
                         ? "p1"
                         : finalP2Score > finalP1Score
-                          ? "p2"
-                          : "draw",
+                            ? "p2"
+                            : "draw",
                 totalTurns: nextState.records.length,
                 finalCount: nextState.currentCount,
                 mode: "online",
@@ -197,7 +197,7 @@ export default function OnlineGamePage({
                     <div className="md:col-span-2 space-y-4">
                         <ScoreBoard
                             currentCount={game.currentCount}
-                            scores={{p1: p1Score, p2: p2Score}}
+                            scores={{ p1: p1Score, p2: p2Score }}
                             playerNames={playerNames}
                         />
                         <TurnStatus
@@ -229,10 +229,14 @@ export default function OnlineGamePage({
                         <RecorderPanel
                             disabled={!isMyTurn}
                             onPhaseChange={(phase) => setTurnPhase(phase)}
-                            onFinish={async ({audio, image}) => {
-                                await handleTurnSubmit({audio, image});
+                            onFinish={async ({ audio, image }) => {
+                                await handleTurnSubmit({ audio, image });
                                 setTurnPhase("idle");
                             }}
+                            roomId={roomId}
+                            playerUuid={game.turnPlayer}
+                            turnId={game.records.length.toString()}
+                            countNumber={game.currentCount.toString()}
                         />
                     </div>
                 </div>
