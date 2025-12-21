@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useRef} from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
     fetchTurnIds,
     fetchEvaluation,
@@ -6,7 +6,7 @@ import {
     fetchPlayerIds,
     EvaluationData,
 } from "@/services/replayService";
-import {GameResult} from "@/app/lib/history";
+import { GameResult } from "@/app/lib/history";
 import {
     Loader2,
     ArrowLeft,
@@ -31,7 +31,7 @@ interface TurnData {
     isMe: boolean; // Just for visual distinction, maybe by p1/p2 if we know
 }
 
-export function ReplayViewer({roomId, onBack, gameResult}: ReplayViewerProps) {
+export function ReplayViewer({ roomId, onBack, gameResult }: ReplayViewerProps) {
     const [turns, setTurns] = useState<TurnData[]>([]);
     const [loading, setLoading] = useState(true);
     const [visibleCount, setVisibleCount] = useState(0);
@@ -123,14 +123,14 @@ export function ReplayViewer({roomId, onBack, gameResult}: ReplayViewerProps) {
 
     // Auto scroll
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({behavior: "smooth"});
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [visibleCount]);
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center h-full p-8 text-white">
-                <Loader2 className="animate-spin h-8 w-8" />
-                <span className="ml-2">Loading Replay...</span>
+            <div className="flex flex-col justify-center items-center h-full p-8 text-black gap-4">
+                <Loader2 className="animate-spin h-10 w-10" />
+                <span className="text-lg font-bold italic uppercase animate-pulse">Loading Replay...</span>
             </div>
         );
     }
@@ -146,41 +146,39 @@ export function ReplayViewer({roomId, onBack, gameResult}: ReplayViewerProps) {
     // Let's just show summary in Header.
 
     return (
-        <div className="flex flex-col h-[calc(100vh)] bg-slate-950">
+        <div className="flex flex-col h-[calc(100vh)] bg-[radial-gradient(circle_at_center,var(--tw-gradient-stops))] from-white to-gray-200 font-comic text-black">
             {/* Header */}
-            <div className="flex items-center gap-4 p-4 border-b border-white/10 bg-slate-900/50 backdrop-blur-md shrink-0 sticky top-0 z-20">
+            <div className="flex items-center gap-4 p-4 border-b-4 border-black bg-white sticky top-0 z-20 shadow-[0_4px_0_rgba(0,0,0,1)]">
                 <button
                     onClick={onBack}
-                    className="p-2 hover:bg-white/10 rounded-full transition-colors text-white"
+                    className="cartoon-btn bg-white px-3 py-2 flex items-center justify-center hover:bg-gray-100"
                 >
-                    <ArrowLeft size={24} />
+                    <ArrowLeft size={24} className="stroke-3" />
                 </button>
                 <div className="flex-1">
                     <div className="flex flex-col">
-                        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                        <h2 className="text-xl font-black uppercase italic tracking-tighter flex items-center gap-2">
                             {gameResult ? (
                                 <>
-                                    <span>{gameResult.p1Name || "P1"}</span>
-                                    <span className="text-gray-500 text-sm">
-                                        vs
-                                    </span>
-                                    <span>{gameResult.p2Name || "P2"}</span>
+                                    <span className="text-primary drop-shadow-[1px_1px_0_black]">{gameResult.p1Name || "P1"}</span>
+                                    <span className="text-black text-sm font-bold">VS</span>
+                                    <span className="text-accent drop-shadow-[1px_1px_0_black]">{gameResult.p2Name || "P2"}</span>
                                 </>
                             ) : (
                                 "Replay"
                             )}
                         </h2>
                         {gameResult && (
-                            <div className="text-xs text-yellow-400 font-bold">
-                                Winner:{" "}
+                            <div className="text-xs font-bold bg-black text-white px-2 py-0.5 rounded-full w-fit">
+                                WINNER:{" "}
                                 {gameResult.winner === "p1"
                                     ? gameResult.p1Name
                                     : gameResult.winner === "p2"
-                                      ? gameResult.p2Name
-                                      : "DRAW"}
+                                        ? gameResult.p2Name
+                                        : "DRAW"}
                             </div>
                         )}
-                        <div className="text-[10px] text-gray-500 font-mono">
+                        <div className="text-[10px] text-gray-500 font-mono mt-1 opacity-50">
                             {roomId}
                         </div>
                     </div>
@@ -189,100 +187,80 @@ export function ReplayViewer({roomId, onBack, gameResult}: ReplayViewerProps) {
                 <div className="ml-auto flex items-center gap-2">
                     <button
                         onClick={() => setIsPlaying(!isPlaying)}
-                        className="p-3 bg-cyan-600 hover:bg-cyan-500 rounded-full text-white transition-all shadow-lg shadow-cyan-900/50"
+                        className={`cartoon-btn px-4 py-2 flex items-center gap-2 transition-all ${isPlaying ? "bg-rose-400" : "bg-green-400"
+                            }`}
                     >
                         {isPlaying ? (
-                            <Pause size={20} />
+                            <>
+                                <Pause size={20} className="stroke-3" />
+                                <span className="hidden sm:inline">PAUSE</span>
+                            </>
                         ) : (
-                            <Play
-                                size={20}
-                                fill="currentColor"
-                            />
+                            <>
+                                <Play size={20} fill="currentColor" className="stroke-3" />
+                                <span className="hidden sm:inline">PLAY</span>
+                            </>
                         )}
                     </button>
                 </div>
             </div>
 
             {/* Progress Bar */}
-            <div className="h-1 bg-white/10 w-full shrink-0">
+            <div className="h-2 bg-white border-b-4 border-black w-full shrink-0 relative">
                 <div
-                    className="h-full bg-cyan-500 transition-all duration-300 ease-out"
-                    style={{width: `${progress}%`}}
+                    className="h-full bg-secondary transition-all duration-300 ease-out border-r-4 border-black"
+                    style={{ width: `${progress}%` }}
                 />
             </div>
 
             {/* Chat / Timeline Area */}
-            <div className="flex-1 overflow-y-auto w-full p-4 space-y-6 scrollbar-thin scrollbar-thumb-white/10 hover:scrollbar-thumb-white/20">
+            <div className="flex-1 overflow-y-auto w-full p-4 space-y-6 scrollbar-thin scrollbar-thumb-black scrollbar-track-transparent">
                 {visibleTurns.length === 0 && !isPlaying && (
-                    <div className="text-center text-gray-500 py-20 italic">
-                        Press Play to start
+                    <div className="text-center py-20 animate-pulse">
+                        <div className="cartoon-card inline-block p-8 bg-white rotate-2">
+                            <p className="text-2xl font-black italic">PRESS PLAY !</p>
+                            <p className="text-gray-500 text-sm mt-2">to verify the battle...</p>
+                        </div>
                     </div>
                 )}
 
                 {visibleTurns.map((turn, index) => {
-                    // Logic to determine "Side".
-                    // If we have player names match, use that.
-                    // Or just use playerId hash?
-                    // Or P1 is always left, P2 is right?
-                    // We don't strictly know who is P1 unless we match names or IDs.
-                    // But in Local game, p1Name and p2Name are saved.
-                    // In storage we have `playerUuid` folders.
-                    // Local: `p1`, `p2`.
-                    // Online: `UUID`.
-
-                    // Simple heuristic:
-                    // If playerId === "p1" or first player found -> Left.
-                    // If playerId === "p2" or second -> Right.
-
-                    // Actually, let's just make it alternating based on who is playing?
-                    // No, consistent side per player is better.
-
+                    // Orientation logic
                     const isLeft =
                         turn.playerId === "p1" ||
                         (gameResult?.p1Name &&
                             turn.playerId.includes(gameResult.p1Name)) ||
                         index % 2 === 0;
-                    // Fallback to even/odd if we can't tell, but likely Turns 0, 2, 4 are P1 (Left).
-                    // In local game, recorder saves `playerUuid` as "p1Name" or "p2Name".
-                    // Wait, `RecorderPanel` receives `playerUuid`.
-                    // Local: `game.turnPlayer === "p1" ? p1Name : p2Name`.
-                    // So folder names are literal Names.
-
-                    // Online: `playerUuid` is `playerNames.p1` (UUID).
-
-                    // So we can check if turn.playerId matches p1Name/p2Name from Result.
 
                     let alignClass = "items-start";
-                    let bubbleClass =
-                        "rounded-tl-none bg-slate-800 border-slate-700";
+                    let bubbleClass = "rounded-tl-none";
                     let name = turn.playerId;
+                    let bgColor = "bg-white";
 
+                    // Try to match player names for styling
                     if (gameResult) {
                         if (turn.playerId === gameResult.p1Name) {
-                            // Local P1
-                            alignClass = "items-start"; // Left
-                            bubbleClass =
-                                "rounded-tl-none bg-blue-900/30 border-blue-800/50";
+                            // P1
+                            alignClass = "items-start";
+                            bubbleClass = "rounded-tl-none";
+                            // Light Red/Pink tint? Or just White
+                            bgColor = "bg-red-50";
                             name = gameResult.p1Name || "P1";
                         } else if (turn.playerId === gameResult.p2Name) {
-                            // Local P2
-                            alignClass = "items-end"; // Right
-                            bubbleClass =
-                                "rounded-tr-none bg-rose-900/30 border-rose-800/50";
+                            // P2
+                            alignClass = "items-end";
+                            bubbleClass = "rounded-tr-none";
+                            bgColor = "bg-cyan-50";
                             name = gameResult.p2Name || "P2";
                         } else {
-                            // Online UUID check?
-                            alignClass =
-                                parseInt(turn.turnId) % 2 === 0
-                                    ? "items-start"
-                                    : "items-end";
+                            // Online/Unknown fallback
+                            alignClass = isLeft ? "items-start" : "items-end";
+                            bubbleClass = isLeft ? "rounded-tl-none" : "rounded-tr-none";
                         }
                     } else {
-                        // Fallback
-                        alignClass =
-                            parseInt(turn.turnId) % 2 === 0
-                                ? "items-start"
-                                : "items-end";
+                        // Fallback purely on turn index or heuristic
+                        alignClass = index % 2 === 0 ? "items-start" : "items-end";
+                        bubbleClass = index % 2 === 0 ? "rounded-tl-none" : "rounded-tr-none";
                     }
 
                     return (
@@ -290,52 +268,53 @@ export function ReplayViewer({roomId, onBack, gameResult}: ReplayViewerProps) {
                             key={turn.turnId + index}
                             className={`flex flex-col ${alignClass} w-full animate-fade-in-up`}
                         >
-                            <div className="text-[10px] text-gray-500 mb-1 px-2">
-                                {name}{" "}
-                                <span className="opacity-50">
-                                    • Turn {turn.turnId}
+                            <div className="text-xs font-bold text-gray-700 mb-1 px-2 uppercase shadow-black drop-shadow-sm flex items-center gap-2">
+                                {name}
+                                <span className="bg-black text-white text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+                                    #{turn.turnId}
                                 </span>
                             </div>
 
                             <div
-                                className={`max-w-[85%] sm:max-w-[70%] p-3 rounded-2xl border backdrop-blur-sm text-white ${bubbleClass}`}
+                                className={`max-w-[90%] sm:max-w-[75%] p-3 border-4 border-black shadow-[4px_4px_0_black] rounded-2xl ${bubbleClass} ${bgColor} text-black transform transition-transform hover:scale-[1.01]`}
                             >
                                 {/* Flex Container for Image + Eval */}
                                 <div className="flex flex-col gap-3">
                                     {/* Images */}
                                     {turn.images.length > 0 && (
                                         <div className="grid grid-cols-2 gap-2">
-                                            {turn.images
-                                                .slice(0, 2)
-                                                .map((img, i) => (
+                                            {turn.images.slice(0, 2).map((img, i) => (
+                                                <div key={i} className="relative group overflow-hidden rounded-lg border-2 border-black box-border bg-gray-100">
                                                     <img
-                                                        key={i}
                                                         src={img}
-                                                        className="rounded-md border border-white/10 w-full h-24 object-cover"
+                                                        className="w-full h-24 object-cover transform transition-transform group-hover:scale-110"
                                                     />
-                                                ))}
+                                                </div>
+                                            ))}
                                         </div>
                                     )}
 
                                     {/* Evaluation Text */}
                                     <div className="text-sm">
-                                        <div className="flex justify-between items-baseline border-b border-white/10 pb-1 mb-2">
-                                            <span className="font-bold text-yellow-400">
-                                                {turn.evaluation?.evaluation
-                                                    .score ?? 0}{" "}
-                                                pts
-                                            </span>
-                                            <span className="font-mono text-xs opacity-50">
-                                                Count:{" "}
-                                                {turn.evaluation?.count_number}
+                                        <div className="flex justify-between items-baseline border-b-2 border-black/10 pb-2 mb-2">
+                                            <div className="flex items-baseline gap-2">
+                                                <span className="text-2xl font-black text-primary italic drop-shadow-[1px_1px_0_black]">
+                                                    {turn.evaluation?.evaluation.score ?? 0}
+                                                </span>
+                                                <span className="text-xs font-bold uppercase">Points</span>
+                                            </div>
+                                            <span className="font-mono text-xs font-bold bg-yellow-300 px-2 py-0.5 rounded border border-black shadow-[1px_1px_0_black]">
+                                                Count: {turn.evaluation?.count_number}
                                             </span>
                                         </div>
-                                        <p className="whitespace-pre-wrap leading-relaxed opacity-90">
-                                            {
-                                                turn.evaluation?.evaluation
-                                                    .comment
-                                            }
-                                        </p>
+                                        <div className="relative p-2 bg-white/50 rounded-lg">
+                                            {/* Example 'Quote branding' */}
+                                            <span className="absolute -top-2 -left-1 text-2xl font-serif text-gray-300">“</span>
+                                            <p className="whitespace-pre-wrap leading-relaxed font-medium text-gray-800 px-2 text-sm">
+                                                {turn.evaluation?.evaluation.comment}
+                                            </p>
+                                            <span className="absolute -bottom-4 -right-1 text-2xl font-serif text-gray-300">”</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
