@@ -1,7 +1,8 @@
 [
     {
         "origin": [
-            "http://localhost:3000"
+            "http://localhost:3000",
+            "https://hack-s-ptera-2025.vercel.app"
         ],
         "method": [
             "GET"
