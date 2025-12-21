@@ -1,22 +1,22 @@
 // app/local/game/page.tsx
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import {useState, useEffect, Suspense} from "react";
+import {useSearchParams, useRouter} from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
 import AdvanceSelector from "@/components/game/AdvanceSelector";
 import RecorderPanel from "@/components/game/RecorderPanel";
 import TurnResultOverlay from "@/components/game/TurnResultOverlay";
-import { GameState, TurnRecord } from "@/app/lib/types";
+import {GameState, TurnRecord} from "@/app/lib/types";
 import {
     nextCount,
     nextPlayer,
     mustBeBaka,
     isGameFinished,
 } from "@/app/lib/gameRules";
-import { saveGameResult } from "@/app/lib/history"; /** IMPLEMENTED */
+import {saveGameResult} from "@/services/replayService";
 
 type TurnPhase = "idle" | "recording" | "ready";
 
@@ -45,27 +45,38 @@ function LocalGameContent() {
             acc[record.player] += record.score;
             return acc;
         },
-        { p1: 0, p2: 0 },
+        {p1: 0, p2: 0},
     );
 
     // State to hold the result OF THE TURN JUST FINISHED, waiting for user confirmation
     const [pendingResult, setPendingResult] = useState<TurnRecord | null>(null);
 
-    const handleTurnSubmit = (payload?: { image?: Blob; audio?: Blob; evaluation?: any; voice_coef?: number; voiceDebug?: any }) => {
+    const handleTurnSubmit = (payload?: {
+        image?: Blob;
+        audio?: Blob;
+        evaluation?: any;
+        voice_coef?: number;
+        voiceDebug?: any;
+    }) => {
         // Calculate the result but DO NOT update game state yet.
         // Instead, store it in pendingResult to show the overlay.
 
         const start = game.currentCount;
         const end = nextCount(start, advance);
         // Recalculate if baka needed for this turn (already passed, but for record)
-        // Wait, for record we need what happened. 
+        // Wait, for record we need what happened.
 
         console.log("📊 handleTurnSubmit payload:", payload);
 
-        const rawScore = payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
+        const rawScore =
+            payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
         const voice_bonus = payload?.voice_coef ?? 0;
 
-        console.log("📊 Scores:", { rawScore, voice_bonus, final_will_be: rawScore + voice_bonus });
+        console.log("📊 Scores:", {
+            rawScore,
+            voice_bonus,
+            final_will_be: rawScore + voice_bonus,
+        });
 
         // Calculate final score: face_score + voice_bonus, clamped to 0-100
         const final_score = Math.max(0, Math.min(100, rawScore + voice_bonus));
@@ -92,7 +103,10 @@ function LocalGameContent() {
         if (!pendingResult) return;
 
         setGame((prev) => {
-            const isFinished = isGameFinished(pendingResult.endCount, targetCount);
+            const isFinished = isGameFinished(
+                pendingResult.endCount,
+                targetCount,
+            );
 
             const nextState: GameState = {
                 currentCount: pendingResult.endCount,
@@ -123,38 +137,47 @@ function LocalGameContent() {
                     acc[record.player] += record.score;
                     return acc;
                 },
-                { p1: 0, p2: 0 },
+                {p1: 0, p2: 0},
             );
 
             let winner: "p1" | "p2" | "draw" = "draw";
             if (finalScores.p1 > finalScores.p2) winner = "p1";
             else if (finalScores.p2 > finalScores.p1) winner = "p2";
 
-            saveGameResult({
-                winner,
-                totalTurns: game.records.length,
-                finalCount: game.currentCount,
-                mode: "local",
-                p1Name,
-                p2Name,
-                p1Score: finalScores.p1,
-                p2Score: finalScores.p2,
-            });
+            const saveAndRedirect = async () => {
+                await saveGameResult(sessionId, {
+                    id: sessionId,
+                    timestamp: Date.now(),
+                    winner,
+                    totalTurns: game.records.length,
+                    finalCount: game.currentCount,
+                    mode: "local",
+                    p1Name,
+                    p2Name,
+                    p1Score: finalScores.p1,
+                    p2Score: finalScores.p2,
+                    roomId: sessionId,
+                });
 
-            // Redirect to Result Page
-            const params = new URLSearchParams();
-            params.set("winner", winner);
-            params.set("p1Name", p1Name);
-            params.set("p2Name", p2Name);
-            params.set("p1Score", finalScores.p1.toString());
-            params.set("p2Score", finalScores.p2.toString());
+                // Redirect to Result Page
+                const params = new URLSearchParams();
+                params.set("winner", winner);
+                params.set("p1Name", p1Name);
+                params.set("p2Name", p2Name);
+                params.set("p1Score", finalScores.p1.toString());
+                params.set("p2Score", finalScores.p2.toString());
+                params.set("roomId", sessionId); // Pass roomId for online parity if needed
+                router.push(`/local/result?${params.toString()}`);
+            };
 
-            router.push(`/local/result?${params.toString()}`);
+            saveAndRedirect();
         }
     }, [game.isFinished, router, p1Name, p2Name]);
 
     // Generate unique session ID for this game
-    const [sessionId] = useState(() => `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+    const [sessionId] = useState(
+        () => `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    );
 
     return (
         <GameLayout>
@@ -172,12 +195,12 @@ function LocalGameContent() {
                         <ScoreBoard
                             currentCount={game.currentCount}
                             scores={scores}
-                            playerNames={{ p1: p1Name, p2: p2Name }}
+                            playerNames={{p1: p1Name, p2: p2Name}}
                         />
                         <TurnStatus
                             turnPlayer={game.turnPlayer}
                             phase={turnPhase}
-                            playerNames={{ p1: p1Name, p2: p2Name }}
+                            playerNames={{p1: p1Name, p2: p2Name}}
                         />
                     </div>
 
@@ -190,7 +213,9 @@ function LocalGameContent() {
                                 <AdvanceSelector
                                     value={advance}
                                     onChange={setAdvance}
-                                    disabled={turnPhase !== "idle" || !!pendingResult}
+                                    disabled={
+                                        turnPhase !== "idle" || !!pendingResult
+                                    }
                                 />
                             </div>
 
@@ -202,13 +227,29 @@ function LocalGameContent() {
                                     onPhaseChange={(phase) =>
                                         setTurnPhase(phase)
                                     }
-                                    onFinish={({ audio, image, evaluation, voice_coef, voiceDebug }) => {
-                                        handleTurnSubmit({ audio, image, evaluation, voice_coef, voiceDebug });
+                                    onFinish={({
+                                        audio,
+                                        image,
+                                        evaluation,
+                                        voice_coef,
+                                        voiceDebug,
+                                    }) => {
+                                        handleTurnSubmit({
+                                            audio,
+                                            image,
+                                            evaluation,
+                                            voice_coef,
+                                            voiceDebug,
+                                        });
                                         setTurnPhase("idle");
                                     }}
                                     disabled={!!pendingResult}
                                     roomId={sessionId}
-                                    playerUuid={game.turnPlayer === "p1" ? p1Name : p2Name}
+                                    playerUuid={
+                                        game.turnPlayer === "p1"
+                                            ? p1Name
+                                            : p2Name
+                                    }
                                     turnId={game.records.length.toString()}
                                     countNumber={`${game.currentCount + 1}-${game.currentCount + advance}`}
                                 />
@@ -223,7 +264,13 @@ function LocalGameContent() {
 
 export default function LocalGamePage() {
     return (
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center font-comic text-2xl animate-pulse">Loading Game...</div>}>
+        <Suspense
+            fallback={
+                <div className="min-h-screen flex items-center justify-center font-comic text-2xl animate-pulse">
+                    Loading Game...
+                </div>
+            }
+        >
             <LocalGameContent />
         </Suspense>
     );

@@ -2,7 +2,8 @@
 
 @theme {
     --font-sans: "Inter", sans-serif;
-    --font-comic: "HGP創英丸ﾎﾟｯﾌﾟ体", "Comic Sans MS", "Chalkboard SE", sans-serif;
+    --font-comic:
+        "HGP創英丸ﾎﾟｯﾌﾟ体", "Comic Sans MS", "Chalkboard SE", sans-serif;
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -60,4 +61,19 @@ body {
     .cartoon-btn {
         @apply border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-x-0 active:translate-y-0 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] rounded-xl font-bold transition-all duration-200 active:scale-95;
     }
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-fade-in-up {
+    animation: fadeInUp 0.5s ease-out forwards;
 }

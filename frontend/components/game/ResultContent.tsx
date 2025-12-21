@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Trophy, Home, Rocket, RotateCcw } from "lucide-react";
+import {Trophy, Home, Rocket, RotateCcw} from "lucide-react";
 
 type Props = {
     winner?: string | null;
@@ -25,7 +25,7 @@ export default function ResultContent({
 
     return (
         <div className="flex flex-col items-center gap-8 w-full max-w-lg animate-in fade-in zoom-in duration-500">
-            <div className="cartoon-card p-10 md:p-20 min-w-[450px] w-full flex flex-col items-center gap-6 relative overflow-visible bg-yellow-100">
+            <div className="cartoon-card p-10 md:p-20 min-w-md w-full flex flex-col items-center gap-6 relative overflow-visible bg-yellow-100">
                 <div className="text-center z-10 relative">
                     <div className="text-center space-y-4">
                         <div className="relative inline-block">
@@ -58,13 +58,17 @@ export default function ResultContent({
                         <span className="text-xs font-bold border-b-2 border-gray-200 w-full text-center truncate">
                             {p1Name}
                         </span>
-                        <span className="text-2xl font-bold">{Math.round(Number(p1Score))}</span>
+                        <span className="text-2xl font-bold">
+                            {Math.round(Number(p1Score))}
+                        </span>
                     </div>
                     <div className="bg-white border-4 border-black p-2 flex flex-col items-center shadow-[4px_4px_0_0_black]">
                         <span className="text-xs font-bold border-b-2 border-gray-200 w-full text-center truncate">
                             {p2Name}
                         </span>
-                        <span className="text-2xl font-bold">{Math.round(Number(p2Score))}</span>
+                        <span className="text-2xl font-bold">
+                            {Math.round(Number(p2Score))}
+                        </span>
                     </div>
                 </div>
             </div>

@@ -1,21 +1,21 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
-import { useRouter } from "next/navigation";
+import {useState, useEffect, use} from "react";
+import {useRouter} from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
 import AdvanceSelector from "@/components/game/AdvanceSelector";
 import RecorderPanel from "@/components/game/RecorderPanel";
 import TurnResultOverlay from "@/components/game/TurnResultOverlay";
-import { FirestoreRoom, TurnRecord } from "@/app/lib/types";
+import {FirestoreRoom, TurnRecord} from "@/app/lib/types";
 import {
     nextCount,
     nextPlayer,
     mustBeBaka,
     isGameFinished,
 } from "@/app/lib/gameRules";
-import { subscribeToRoom, updateTurn, updateScore } from "@/services/firestore";
+import {subscribeToRoom, updateTurn, updateScore} from "@/services/firestore";
 
 type TurnPhase = "idle" | "recording" | "ready";
 
@@ -23,12 +23,17 @@ export default function OnlineGamePage({
     params,
     searchParams,
 }: {
-    params: Promise<{ roomId: string }>;
-    searchParams: Promise<{ p1?: string; p2?: string; target?: string; slot?: "p1" | "p2" }>;
+    params: Promise<{roomId: string}>;
+    searchParams: Promise<{
+        p1?: string;
+        p2?: string;
+        target?: string;
+        slot?: "p1" | "p2";
+    }>;
 }) {
     const router = useRouter();
-    const { roomId } = use(params);
-    const { p1, p2, target, slot } = use(searchParams);
+    const {roomId} = use(params);
+    const {p1, p2, target, slot} = use(searchParams);
 
     const playerNames = {
         p1: p1 || "プレイヤー1",
@@ -59,13 +64,14 @@ export default function OnlineGamePage({
                 room.scores.p1 > room.scores.p2
                     ? "p1"
                     : room.scores.p2 > room.scores.p1
-                        ? "p2"
-                        : "draw";
+                      ? "p2"
+                      : "draw";
             params.set("winner", winner);
             params.set("p1Name", playerNames.p1);
             params.set("p2Name", playerNames.p2);
             params.set("p1Score", room.scores.p1.toString());
             params.set("p2Score", room.scores.p2.toString());
+            params.set("roomId", `online-${roomId}`);
 
             const timer = setTimeout(() => {
                 router.push(`/online/result?${params.toString()}`);
@@ -74,12 +80,17 @@ export default function OnlineGamePage({
         }
     }, [room?.status, room?.scores, playerNames, router]);
 
-    const handleTurnSubmit = async (payload?: { image?: Blob; audio?: Blob; evaluation?: any }) => {
+    const handleTurnSubmit = async (payload?: {
+        image?: Blob;
+        audio?: Blob;
+        evaluation?: any;
+    }) => {
         if (!room) return;
 
         const start = room.currentCount;
         const end = nextCount(start, advance);
-        const rawScore = payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
+        const rawScore =
+            payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
 
         const record: TurnRecord = {
             player: mySlot,
@@ -108,8 +119,13 @@ export default function OnlineGamePage({
 
         try {
             // ステータスを"judging"から"playing"に戻す
-            const isFinished = isGameFinished(pendingResult.endCount, targetCount);
-            const newTurnPlayer = isFinished ? room.turnPlayer : nextPlayer(room.turnPlayer);
+            const isFinished = isGameFinished(
+                pendingResult.endCount,
+                targetCount,
+            );
+            const newTurnPlayer = isFinished
+                ? room.turnPlayer
+                : nextPlayer(room.turnPlayer);
 
             console.log("📝 Updating Firestore:", {
                 currentCount: pendingResult.endCount,
@@ -125,7 +141,12 @@ export default function OnlineGamePage({
                 status: isFinished ? "finished" : "playing",
             });
 
-            console.log("💯 Updating score for", mySlot, "+", pendingResult.score);
+            console.log(
+                "💯 Updating score for",
+                mySlot,
+                "+",
+                pendingResult.score,
+            );
             await updateScore(roomId, mySlot, pendingResult.score);
 
             console.log("✅ Turn committed successfully");
@@ -152,8 +173,8 @@ export default function OnlineGamePage({
         }
     }, [room?.turnPlayer, mySlot, isMyTurn, room?.status]);
 
-    // セッションID生成
-    const sessionId = `online-${roomId}-${mySlot}`;
+    // セッションID生成 (Online共通)
+    const sessionId = `online-${roomId}`;
 
     if (!room) {
         return (
@@ -197,7 +218,12 @@ export default function OnlineGamePage({
                                 <AdvanceSelector
                                     value={advance}
                                     onChange={setAdvance}
-                                    disabled={!isMyTurn || turnPhase !== "idle" || isJudging || !!pendingResult}
+                                    disabled={
+                                        !isMyTurn ||
+                                        turnPhase !== "idle" ||
+                                        isJudging ||
+                                        !!pendingResult
+                                    }
                                 />
                             </div>
 
@@ -207,24 +233,46 @@ export default function OnlineGamePage({
                                 </h2>
                                 {!isMyTurn ? (
                                     <div className="text-center py-8">
-                                        <p className="font-bold text-lg">相手のターンです</p>
-                                        <p className="text-sm text-gray-500">待機中...</p>
+                                        <p className="font-bold text-lg">
+                                            相手のターンです
+                                        </p>
+                                        <p className="text-sm text-gray-500">
+                                            待機中...
+                                        </p>
                                     </div>
                                 ) : isJudging ? (
                                     <div className="text-center py-8">
-                                        <p className="font-bold text-lg">AI審査中...</p>
-                                        <p className="text-sm text-gray-500">しばらくお待ちください</p>
+                                        <p className="font-bold text-lg">
+                                            AI審査中...
+                                        </p>
+                                        <p className="text-sm text-gray-500">
+                                            しばらくお待ちください
+                                        </p>
                                     </div>
                                 ) : (
                                     <RecorderPanel
-                                        onPhaseChange={(phase) => setTurnPhase(phase)}
-                                        onFinish={({ audio, image, evaluation }) => {
-                                            handleTurnSubmit({ audio, image, evaluation });
+                                        onPhaseChange={(phase) =>
+                                            setTurnPhase(phase)
+                                        }
+                                        onFinish={({
+                                            audio,
+                                            image,
+                                            evaluation,
+                                        }) => {
+                                            handleTurnSubmit({
+                                                audio,
+                                                image,
+                                                evaluation,
+                                            });
                                             setTurnPhase("idle");
                                         }}
                                         disabled={!!pendingResult}
                                         roomId={sessionId}
-                                        playerUuid={mySlot === "p1" ? playerNames.p1 : playerNames.p2}
+                                        playerUuid={
+                                            mySlot === "p1"
+                                                ? playerNames.p1
+                                                : playerNames.p2
+                                        }
                                         turnId={room.turnIndex.toString()}
                                         countNumber={`${room.currentCount + 1}-${room.currentCount + advance}`}
                                     />

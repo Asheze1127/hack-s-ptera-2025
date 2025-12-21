@@ -2,14 +2,61 @@
 
 import Link from "next/link";
 import {useEffect, useState} from "react";
-import {getGameHistory, GameResult} from "@/app/lib/history";
-import {Clock, ArrowLeft} from "lucide-react";
+import {fetchRoomIds, fetchGameResult} from "@/services/replayService";
+import {Clock, ArrowLeft, Trophy} from "lucide-react";
+import {GameResult} from "@/app/lib/history";
 
-export default function ReplayPage() {
-    const [history, setHistory] = useState<GameResult[]>([]);
+interface HistoryItem {
+    roomId: string;
+    result: GameResult | null;
+    timestamp: number;
+}
+
+export default function HistoryPage() {
+    const [items, setItems] = useState<HistoryItem[]>([]);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        setHistory(getGameHistory());
+        const loadHistory = async () => {
+            try {
+                const fetchedRooms = await fetchRoomIds();
+
+                // Fetch results for all rooms
+                const historyItems = await Promise.all(
+                    fetchedRooms.map(async (roomId) => {
+                        const result = await fetchGameResult(roomId);
+
+                        // Fallback timestamp if no result
+                        let timestamp = 0;
+                        if (result) {
+                            timestamp = result.timestamp;
+                        } else {
+                            // Try parsing local
+                            const parts = roomId.split("-");
+                            if (parts[0] === "local") {
+                                timestamp = parseInt(parts[1]);
+                            }
+                        }
+
+                        return {
+                            roomId,
+                            result,
+                            timestamp,
+                        };
+                    }),
+                );
+
+                // Sort by timestamp descending (newest first)
+                historyItems.sort((a, b) => b.timestamp - a.timestamp);
+
+                setItems(historyItems);
+            } catch (error) {
+                console.error("Failed to load history:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadHistory();
     }, []);
 
     return (
@@ -19,57 +66,89 @@ export default function ReplayPage() {
             </h1>
 
             <div className="w-full max-w-lg space-y-4 mb-20">
-                {history.length === 0 ? (
+                {loading ? (
+                    <div className="text-center animate-pulse py-10">
+                        Loading history...
+                    </div>
+                ) : items.length === 0 ? (
                     <div className="cartoon-card p-8 bg-white text-center">
                         <p className="text-gray-500">
                             まだ対戦履歴がありません
                         </p>
                     </div>
                 ) : (
-                    history.map((game, index) => (
-                        <div
-                            key={game.id}
-                            className="cartoon-card p-4 min-w-[400px] bg-white flex items-center justify-between relative overflow-hidden animate-in slide-in-from-bottom-2 duration-300"
-                            style={{animationDelay: `${index * 50}ms`}}
-                        >
-                            <div className="flex items-center gap-4">
-                                <div
-                                    className={`w-12 h-12 rounded-full border-2 border-black flex items-center justify-center font-bold text-xl shadow-[2px_2px_0_0_black] ${
-                                        game.winner === "p1"
-                                            ? "bg-primary text-black"
-                                            : "bg-secondary text-black"
-                                    }`}
-                                >
-                                    {game.winner === "p1" ? "P1" : "P2"}
-                                </div>
-                                <div>
-                                    <div className="flex items-center gap-2 text-xs font-bold text-gray-500 uppercase">
-                                        <Clock className="w-3 h-3" />
-                                        {new Date(
-                                            game.timestamp,
-                                        ).toLocaleString()}
-                                    </div>
-                                    <div className="text-lg">
-                                        {game.winner === "draw"
-                                            ? "DRAW"
-                                            : `WINNER: ${game.winner === "p1" ? game.p1Name || "P1" : game.p2Name || "P2"}`}
-                                    </div>
-                                    <div className="text-sm text-gray-600">
-                                        {game.p1Name || "P1"}:{" "}
-                                        {game.p1Score ?? 0} pts -{" "}
-                                        {game.p2Name || "P2"}:{" "}
-                                        {game.p2Score ?? 0} pts
-                                    </div>
-                                </div>
-                            </div>
+                    items.map((item, index) => {
+                        const {roomId, result, timestamp} = item;
 
-                            {index === 0 && (
-                                <div className="absolute -top-0.5 -right-8.5 bg-yellow-400 text-xs px-8 py-1 rotate-30 border-b-2 border-black shadow-sm">
-                                    LATEST
+                        return (
+                            <Link
+                                key={roomId}
+                                href={`/history/${roomId}`}
+                                className="block group"
+                            >
+                                <div
+                                    className="cartoon-card p-4 min-w-72 bg-white flex items-center justify-between relative overflow-hidden animate-in slide-in-from-bottom-2 duration-300 hover:scale-[1.02] transition-transform cursor-pointer"
+                                    style={{animationDelay: `${index * 50}ms`}}
+                                >
+                                    <div className="flex items-center gap-4 w-full">
+                                        {/* Icon / Avatar */}
+                                        <div
+                                            className={`w-12 h-12 rounded-full border-2 border-black flex items-center justify-center font-bold text-xl shadow-[2px_2px_0_0_black] ${
+                                                result?.winner === "p1"
+                                                    ? "bg-cyan-400"
+                                                    : result?.winner === "p2"
+                                                      ? "bg-rose-400"
+                                                      : "bg-gray-200"
+                                            }`}
+                                        >
+                                            <Trophy className="w-6 h-6 text-black" />
+                                        </div>
+
+                                        <div className="flex-1 min-w-0">
+                                            {timestamp > 0 && (
+                                                <div className="flex items-center gap-2 text-xs font-bold text-gray-500 uppercase">
+                                                    <Clock className="w-3 h-3" />
+                                                    {new Date(
+                                                        timestamp,
+                                                    ).toLocaleString()}
+                                                </div>
+                                            )}
+
+                                            {result ? (
+                                                <div className="mt-1">
+                                                    <div className="text-lg font-bold truncate">
+                                                        {result.p1Name || "P1"}{" "}
+                                                        vs{" "}
+                                                        {result.p2Name || "P2"}
+                                                    </div>
+                                                    <div className="text-xs font-bold text-gray-400 uppercase">
+                                                        Winner:{" "}
+                                                        {result.winner === "p1"
+                                                            ? result.p1Name
+                                                            : result.winner ===
+                                                                "p2"
+                                                              ? result.p2Name
+                                                              : "DRAW"}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="text-lg font-bold text-gray-400">
+                                                    Unknown Game
+                                                    <div className="text-xs font-mono font-normal opacity-50 truncate">
+                                                        {roomId}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="absolute right-4 bg-black text-white px-3 py-1 text-xs font-bold rounded-full border-2 border-white shadow-[2px_2px_0_black] opacity-0 group-hover:opacity-100 transition-opacity">
+                                        WATCH
+                                    </div>
                                 </div>
-                            )}
-                        </div>
-                    ))
+                            </Link>
+                        );
+                    })
                 )}
             </div>
 

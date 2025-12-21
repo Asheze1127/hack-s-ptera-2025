@@ -1,8 +1,9 @@
 // app/online/result/page.tsx
 "use client";
 
-import {use} from "react";
+import {use, useEffect} from "react";
 import ResultContent from "@/components/game/ResultContent";
+import {saveGameResult} from "@/services/replayService";
 
 export default function OnlineResultPage({
     searchParams,
@@ -13,9 +14,30 @@ export default function OnlineResultPage({
         p2Name?: string;
         p1Score?: string;
         p2Score?: string;
+        roomId?: string;
     }>;
 }) {
-    const {winner, p1Name, p2Name, p1Score, p2Score} = use(searchParams);
+    const {winner, p1Name, p2Name, p1Score, p2Score, roomId} =
+        use(searchParams);
+
+    // Save history (only once)
+    useEffect(() => {
+        if (!roomId) return;
+
+        saveGameResult(roomId, {
+            id: roomId,
+            timestamp: Date.now(),
+            winner: (winner as "p1" | "p2" | "draw") || "draw",
+            totalTurns: 0,
+            finalCount: 0,
+            mode: "online",
+            p1Name: p1Name || "プレイヤー1",
+            p2Name: p2Name || "プレイヤー2",
+            p1Score: Number(p1Score || 0),
+            p2Score: Number(p2Score || 0),
+            roomId: roomId,
+        });
+    }, [winner, p1Name, p2Name, p1Score, p2Score, roomId]);
 
     return (
         <div className="bg-dots flex flex-col items-center p-8 gap-8">
