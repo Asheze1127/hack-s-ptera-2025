@@ -14,7 +14,7 @@ type Props = {
 export default function ScoreBoard({
     currentCount,
     scores,
-    playerNames = {p1: "プレイヤー 1", p2: "プレイヤー 2"},
+    playerNames = { p1: "プレイヤー 1", p2: "プレイヤー 2" },
 }: Props) {
     return (
         <div className="flex flex-col gap-2">
@@ -36,7 +36,7 @@ export default function ScoreBoard({
                         {playerNames.p1}
                     </span>
                     <span className="text-xl font-comic">
-                        {scores.p1} pts
+                        {Math.round(scores.p1)} pts
                     </span>
                 </div>
                 <div className="cartoon-card p-2 flex flex-col items-center bg-secondary/10">
@@ -44,7 +44,7 @@ export default function ScoreBoard({
                         {playerNames.p2}
                     </span>
                     <span className="text-xl font-comic">
-                        {scores.p2} pts
+                        {Math.round(scores.p2)} pts
                     </span>
                 </div>
             </div>

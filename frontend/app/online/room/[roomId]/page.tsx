@@ -1,69 +1,65 @@
 "use client";
 
-import Link from "next/link";
-import {Copy, Play, ArrowLeft} from "lucide-react";
-import {useState, useEffect, use} from "react";
+import { useRouter } from "next/navigation";
+import { Copy, Play, ArrowLeft } from "lucide-react";
+import { useState, useEffect, use } from "react";
+import { subscribeToRoom, joinRoom } from "@/services/firestore";
+import { FirestoreRoom } from "@/app/lib/types";
 
 export default function OnlineRoomPage({
     params,
     searchParams,
 }: {
-    params: Promise<{roomId: string}>;
-    searchParams: Promise<{name?: string}>;
+    params: Promise<{ roomId: string }>;
+    searchParams: Promise<{ name?: string; slot?: "p1" | "p2" }>;
 }) {
-    const {roomId} = use(params);
-    const {name: myNameQuery} = use(searchParams);
+    const router = useRouter();
+    const { roomId } = use(params);
+    const { name: myNameQuery, slot: mySlotQuery } = use(searchParams);
     const myName = myNameQuery || "";
+    const mySlot = mySlotQuery || null;
 
     const [copied, setCopied] = useState(false);
-    const [opponentFound, setOpponentFound] = useState(false);
-    const [opponentName, setOpponentName] = useState<string | null>(null);
-    const [isHost, setIsHost] = useState(false);
+    const [room, setRoom] = useState<FirestoreRoom | null>(null);
     const [shareUrl, setShareUrl] = useState("");
+    const [isJoining, setIsJoining] = useState(false);
+    const [joinName, setJoinName] = useState(""); // p2用の名前入力
 
     useEffect(() => {
-        setShareUrl(window.location.href);
+        setShareUrl(window.location.href.replace(/&slot=p[12]/, "").replace(/&name=[^&]*/, ""));
     }, []);
 
+    // Firestore購読
     useEffect(() => {
-        const EVENT_KEY = "nabeatsu_online_event";
+        const unsubscribe = subscribeToRoom(roomId, (roomData) => {
+            setRoom(roomData);
+        });
 
-        const broadcast = (type: "JOIN" | "HERE", payload: {name: string}) => {
-            localStorage.setItem(
-                EVENT_KEY,
-                JSON.stringify({
-                    roomId,
-                    type,
-                    timestamp: Date.now(),
-                    payload,
-                }),
-            );
-        };
+        return unsubscribe;
+    }, [roomId]);
 
-        const handleStorage = (e: StorageEvent) => {
-            if (e.key === EVENT_KEY && e.newValue) {
-                const event = JSON.parse(e.newValue);
-                if (event.roomId !== roomId) return;
+    // p2として参加（手動ボタン押下時）
+    const handleJoinAsP2 = async () => {
+        if (!joinName || !room) return;
 
-                if (event.type === "JOIN") {
-                    setOpponentFound(true);
-                    setOpponentName(event.payload.name);
-                    setIsHost(true); // I was here first
-                    broadcast("HERE", {name: myName});
-                } else if (event.type === "HERE") {
-                    setOpponentFound(true);
-                    setOpponentName(event.payload.name);
-                    setIsHost(false); // I am the joiner
-                }
+        setIsJoining(true);
+        try {
+            const result = await joinRoom(roomId, joinName);
+            if (result.success) {
+                // URLにslotを追加
+                const newUrl = `${window.location.pathname}?name=${encodeURIComponent(joinName)}&slot=p2`;
+                window.history.replaceState({}, "", newUrl);
+                window.location.reload(); // ページをリロードして状態を更新
+            } else {
+                alert(result.error || "参加に失敗しました");
             }
-        };
-
-        window.addEventListener("storage", handleStorage);
-        // Announce presence
-        broadcast("JOIN", {name: myName});
-
-        return () => window.removeEventListener("storage", handleStorage);
-    }, [roomId, myName]);
+        } catch (error) {
+            console.error("Failed to join room:", error);
+            alert("参加に失敗しました");
+        } finally {
+            setIsJoining(false);
+        }
+    };
 
     const handleCopy = () => {
         navigator.clipboard
@@ -74,9 +70,23 @@ export default function OnlineRoomPage({
             })
             .catch((err) => {
                 console.error("Clipboard permission failed:", err);
-                // Optionally show error state, but for now just logging to avoid crash
             });
     };
+
+    const handleStartGame = () => {
+        if (!room || !room.players.p1 || !room.players.p2) return;
+
+        const p1Name = room.players.p1.name;
+        const p2Name = room.players.p2.name;
+        const targetCount = room.targetCount;
+
+        router.push(
+            `/online/room/${roomId}/game?p1=${encodeURIComponent(p1Name)}&p2=${encodeURIComponent(p2Name)}&target=${targetCount}&slot=${mySlot}`
+        );
+    };
+
+    const isReady = room && room.players.p1 && room.players.p2;
+    const opponentName = mySlot === "p1" ? room?.players.p2?.name : room?.players.p1?.name;
 
     return (
         <div className="flex flex-col items-center gap-8 w-full max-w-lg pt-20">
@@ -85,7 +95,7 @@ export default function OnlineRoomPage({
                     WAITING ROOM
                 </h2>
                 <span className="bg-black text-white px-4 py-1 font-bold text-xl inline-block -rotate-2">
-                    Room: {roomId}
+                    Room: {roomId.slice(-8)}
                 </span>
             </div>
 
@@ -103,45 +113,65 @@ export default function OnlineRoomPage({
                     </div>
 
                     <div className="bg-gray-100 p-4 border-4 border-black font-mono text-sm break-all">
-                        {/* Show placeholder if server-side, exact URL on client */}
                         {shareUrl || "Loading..."}
                     </div>
 
-                    <p className="text-sm font-bold text-gray-500">
-                        {opponentFound
-                            ? `Opponent Found: ${opponentName}`
-                            : "Waiting for opponent..."}
+                    <div className="space-y-2">
+                        <p className="text-sm font-bold text-gray-700">
+                            プレイヤー1: {room?.players.p1?.name || "待機中..."}
+                        </p>
+                        <p className="text-sm font-bold text-gray-700">
+                            プレイヤー2: {room?.players.p2?.name || "待機中..."}
+                        </p>
+                    </div>
+
+                    {/* p2参加フォーム（p2がいない & 自分がp1でない場合） */}
+                    {room && !room.players.p2 && mySlot !== "p1" && (
+                        <div className="space-y-3 p-4 bg-yellow-50 border-2 border-yellow-400 rounded">
+                            <p className="font-bold text-sm">このルームに参加しますか？</p>
+                            <input
+                                type="text"
+                                value={joinName}
+                                onChange={(e) => setJoinName(e.target.value)}
+                                placeholder="あなたの名前を入力"
+                                className="w-full border-4 border-black p-3 font-bold text-lg bg-white focus:outline-none focus:shadow-[4px_4px_0_0_black] transition-all"
+                            />
+                            <button
+                                onClick={handleJoinAsP2}
+                                disabled={!joinName || isJoining}
+                                className="cartoon-btn w-full p-3 bg-secondary text-black font-bold hover:bg-pink-300 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                            >
+                                {isJoining ? "参加中..." : "参加する"}
+                            </button>
+                        </div>
+                    )}
+
+                    <p className="text-sm font-bold text-center py-2 bg-accent/20 border-2 border-black">
+                        {isReady
+                            ? `✅ 準備完了！ 目標: ${room.targetCount}`
+                            : "⏳ 相手を待っています..."}
                     </p>
                 </div>
 
-                <Link
-                    href={
-                        opponentFound
-                            ? `/online/room/${roomId}/game?p1=${encodeURIComponent(isHost ? myName : opponentName || "")}&p2=${encodeURIComponent(isHost ? opponentName || "" : myName)}&role=${isHost ? "p1" : "p2"}`
-                            : "#"
-                    }
-                    className={`w-full block ${!opponentFound ? "pointer-events-none opacity-50" : ""}`}
-                    aria-disabled={!opponentFound}
+                <button
+                    onClick={handleStartGame}
+                    disabled={!isReady}
+                    className="cartoon-btn w-full p-4 bg-primary text-black flex items-center justify-center gap-2 text-xl hover:bg-pink-400 disabled:bg-gray-300 disabled:cursor-not-allowed"
                 >
-                    <button
-                        disabled={!opponentFound}
-                        className="cartoon-btn w-full p-4 bg-primary text-black flex items-center justify-center gap-2 text-xl hover:bg-pink-400 disabled:bg-gray-300 disabled:cursor-not-allowed"
-                    >
-                        <Play className="w-6 h-6 stroke-3 fill-black" />
-                        <span className="font-black uppercase">
-                            {opponentFound ? "Start Game" : "Waiting..."}
-                        </span>
-                    </button>
-                </Link>
+                    <Play className="w-6 h-6 stroke-3 fill-black" />
+                    <span className="font-black uppercase">
+                        {isReady ? "Start Game" : "Waiting..."}
+                    </span>
+                </button>
             </div>
 
-            <Link
-                href="/online/lobby"
-                className="font-bold text-gray-500 hover:text-black underline decoration-2 flex items-center gap-2"
+            <div
+                onClick={() => router.push("/online/lobby")}
+                className="font-bold text-gray-500 hover:text-black underline decoration-2 flex items-center gap-2 cursor-pointer"
             >
                 <ArrowLeft className="w-4 h-4" />
                 BACK TO LOBBY
-            </Link>
+            </div>
         </div>
     );
 }

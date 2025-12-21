@@ -104,7 +104,8 @@ def lambda_handler(event, context):
         fb_bucket = initialize_firebase()
 
         # 該当ターンの結果を全て取得
-        prefix = f"rooms/{room_id}/{player_uuid}/turns/{turn_id}/"
+        # Frontend uploads to .../turns/{count_number}/images
+        prefix = f"rooms/{room_id}/{player_uuid}/turns/{count_number}/"
         blobs = list(fb_bucket.list_blobs(prefix=prefix))
 
         results = []
@@ -148,6 +149,25 @@ def lambda_handler(event, context):
 
         # 4の倍数か4が含まれる数字を判定
         nabeatsu_numbers = [n for n in count_numbers if n % 4 == 0 or "4" in str(n)]
+        
+        # 4を避けているか判定
+        # 選択範囲内に4を含む数字があるべきなのに避けている場合を検出
+        # 例: カウント0で1のみ選ぶ → 4を避けている（1-4を選ぶべき）
+        # 例: カウント11で12-15を選ぶ → 避けていない（14が含まれている）
+        is_avoiding_four = False
+        avoided_numbers = []
+        
+        # 選択範囲内に4を含む数字があるかチェック
+        has_four_in_range = any(n % 4 == 0 or "4" in str(n) for n in count_numbers)
+        
+        # 選択範囲の直後に4を含む数字があるかチェック
+        next_number = count_numbers[-1] + 1
+        next_has_four = next_number % 4 == 0 or "4" in str(next_number)
+        
+        # 避けている判定: 範囲内に4がなく、かつ次に4がある場合
+        if not has_four_in_range and next_has_four:
+            is_avoiding_four = True
+            avoided_numbers.append(next_number)
 
         # LLMに渡すプロンプト生成
         prompt = f"""
@@ -157,10 +177,12 @@ def lambda_handler(event, context):
 - 3ではなく「4の倍数」または「4が含まれる数字」の時だけ、アホな顔（変顔）をする必要がある（ナベアツの4版）
 - それ以外の数字の時は、アホになってはいけない（普通にする／カッコつける）
 - よりアホになった方が勝ち
+- **4を避けて数字を飛ばすのは「逃げ」であり、最も恥ずべき行為**
 
 【今回のターン情報】
 - カウント範囲: {count_number} ({', '.join(map(str, count_numbers))})
 - アホになるべき数字（ターゲット）: {', '.join(map(str, nabeatsu_numbers)) if nabeatsu_numbers else 'なし'}
+- **4を避けているか**: {'はい（避けた数字: ' + ', '.join(map(str, avoided_numbers)) + '）' if is_avoiding_four else 'いいえ'}
 
 【解析結果（このターンの全画像）】
 感情検出結果:
@@ -170,20 +192,28 @@ def lambda_handler(event, context):
 {json.dumps(features, indent=2, ensure_ascii=False)[:3000]}
 
 【評価基準とアドバイスの出し方】
+0. **最優先: 4を避けている場合（is_avoiding_four = はい）**
+   - これは最も恥ずべき「逃げ」の行為です
+   - スコア: 0-20点（非常に低い）
+   - コメント例: 「おいおい！{', '.join(map(str, avoided_numbers))}を避けて逃げてんじゃねーよ！😡 何ビビってんだ！恥を捨てろ！🤪 宇宙アホ代表🚀として失格だぞ！💩」
+   - 必ず「逃げ」「避けている」「恥を捨てろ」というフレーズを使うこと
+
 1. **ターゲット数字がある場合** ({', '.join(map(str, nabeatsu_numbers)) if nabeatsu_numbers else ''})
    - 送られてきた画像の中に、ちゃんと「アホな顔（感情が高ぶっている、顔が歪んでいる）」があるか探してください。
-   - **アホな顔がある場合**: 「いいぞ！その調子だ！:rocket:」と、感情の落差（ギャップ）を褒めてください。
-   - **アホな顔がない場合（全部普通の顔/恥じらっている）**: 「おい！4の時なのに普通じゃねーか！:rage:恥を捨てろ！:zany_face:」と叱ってください。
+   - **アホな顔がある場合**: 「いいぞ！その調子だ！🚀」と、感情の落差（ギャップ）を褒めてください。
+   - **アホな顔がない場合（全部普通の顔/恥じらっている）**: 「おい！4の時なのに普通じゃねーか！😡恥を捨てろ！🤪」と叱ってください。
 
-2. **ターゲット数字がない場合**
-   - 全ての画像が「普通の顔」であれば褒めてください（「クールでいいじゃん:alien:」）。
-   - もしアホな顔をしていたら「関係ない時にアホになるな！:poop:」と突っ込んでください。
+2. **ターゲット数字がない場合（かつ4を避けていない）**
+   - 全ての画像が「普通の顔」であれば褒めてください（「クールでいいじゃん👽」）。
+   - もしアホな顔をしていたら「関係ない時にアホになるな！💩」と突っ込んでください。
 
 【重要な注意点】
-- 必ず「宇宙アホ代表:rocket:」というキーワードを使う
-- ターゲット数字があるのにアホになっていない（恥じらっている）時は、必ず「恥を捨てろ:zany_face:」というフレーズを入れること
+- 必ず「宇宙アホ代表🚀」というキーワードを使う
+- **4を避けている場合は最優先で厳しく批判すること（スコア0-20点）**
+- ターゲット数字があるのにアホになっていない（恥じらっている）時は、必ず「恥を捨てろ🤪」というフレーズを入れること
 - めっちゃ馴れ馴れしく超上から目線で話す
-- 変な絵文字をたくさん使う（:rage:, :zany_face:, :alien:, :grin:, :rocket: など）
+- 変な絵文字をたくさん使う（😡, 🤪, 👽, 😁, 🚀, 💩 など）
+- **絵文字は :rocket: などのコードではなく、必ずUnicodeの絵文字（🚀など）を使うこと**
 - 数十文字の短文で返す
 
 JSON形式で返してください:
@@ -206,11 +236,14 @@ JSON形式で返してください:
 以下のルールに従って、ユーザーの変顔を評価し、JSONのみを返してください。
 
 【評価ロジック】
+0. **最優先**: ユーザーが4を避けているか確認する（is_avoiding_four = はい）
+   - 避けている場合 -> スコア0-20点、「逃げてんじゃねーよ！恥を捨てろ！」と厳しく批判
+   
 1. 入力されたカウント範囲に「4の倍数」または「4が含まれる数字」が含まれているか確認する。
 2. 含まれている場合、提供された画像データの中に「アホな顔」があるか確認する。
-   - アホな顔なし（恥じらっている/普通） -> 「恥を捨てろ:zany_face:」と叱る。
+   - アホな顔なし（恥じらっている/普通） -> 「恥を捨てろ🤪」と叱る。
    - アホな顔あり -> 褒める。
-3. 含まれていない場合、アホな顔をしていたら突っ込む。
+3. 含まれていない場合（かつ避けていない）、アホな顔をしていたら突っ込む。
 
 入力情報:
 {prompt}"""
@@ -295,6 +328,19 @@ JSON形式で返してください:
                 "timestamp": datetime.now().isoformat(),
             }
 
+            # Firebase Storageに評価結果を保存
+            try:
+                evaluation_path = f"rooms/{room_id}/{player_uuid}/turns/{count_number}/evaluation.json"
+                blob = fb_bucket.blob(evaluation_path)
+                blob.upload_from_string(
+                    json.dumps(result, ensure_ascii=False, indent=2),
+                    content_type="application/json"
+                )
+                print(f"✅ Saved evaluation to Firebase: {evaluation_path}")
+            except Exception as e:
+                print(f"⚠️  Failed to save evaluation to Firebase: {e}")
+                # 保存失敗してもレスポンスは返す
+
             return {
                 "statusCode": 200,
                 "headers": {
@@ -310,23 +356,35 @@ JSON形式で返してください:
 
             traceback.print_exc()
             # エラー時は簡易判定
+            fallback_result = {
+                "turn_id": turn_id,
+                "count_number": count_number,
+                "nabeatsu_numbers": nabeatsu_numbers,
+                "evaluation": {
+                    "success": len(results) > 0 and len(features) > 0,
+                    "score": 50,
+                    "comment": f"LLM判定エラー: {str(e)}",
+                },
+                "images_analyzed": len(results),
+                "error": str(e),
+                "timestamp": datetime.now().isoformat(),
+            }
+            
+            # エラー時もFirebaseに保存
+            try:
+                evaluation_path = f"rooms/{room_id}/{player_uuid}/turns/{count_number}/evaluation.json"
+                blob = fb_bucket.blob(evaluation_path)
+                blob.upload_from_string(
+                    json.dumps(fallback_result, ensure_ascii=False, indent=2),
+                    content_type="application/json"
+                )
+                print(f"✅ Saved fallback evaluation to Firebase: {evaluation_path}")
+            except Exception as save_error:
+                print(f"⚠️  Failed to save fallback evaluation: {save_error}")
+            
             return {
                 "statusCode": 200,
-                "body": json.dumps(
-                    {
-                        "turn_id": turn_id,
-                        "count_number": count_number,
-                        "nabeatsu_numbers": nabeatsu_numbers,
-                        "evaluation": {
-                            "success": len(results) > 0 and len(features) > 0,
-                            "score": 50,
-                            "comment": f"LLM判定エラー: {str(e)}",
-                        },
-                        "images_analyzed": len(results),
-                        "error": str(e),
-                        "timestamp": datetime.now().isoformat(),
-                    }
-                ),
+                "body": json.dumps(fallback_result),
             }
 
     except Exception as e:

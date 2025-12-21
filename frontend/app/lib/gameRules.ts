@@ -10,11 +10,11 @@ export function mustBeBaka(start: number, advance: number): boolean {
 }
 
 export function nextCount(current: number, advance: number): number {
-  return Math.min(current + advance, 50);
+  return current + advance; // 上限なし（目標カウントで終了判定）
 }
 
-export function isGameFinished(count: number): boolean {
-  return count >= 50;
+export function isGameFinished(count: number, targetCount: number = 20): boolean {
+  return count >= targetCount;
 }
 
 export function nextPlayer(p: "p1" | "p2"): "p1" | "p2" {

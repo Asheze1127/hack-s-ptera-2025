@@ -243,9 +243,15 @@ def lambda_handler(event, context):
             "timestamp": datetime.now().isoformat(),
         }
 
-        # Firebase Storageに結果を保存
-        # パス: rooms/{room_id}/{player_uuid}/turns/{turn_id}/features/{timestamp}.json
-        result_path = f"rooms/{room_id}/{player_uuid}/turns/{turn_id}/features/{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        # Result Path Strategy: Derive from image_path
+        if image_path:
+             image_dir = os.path.dirname(image_path) 
+             turn_dir = os.path.dirname(image_dir)   
+             result_filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+             result_path = f"{turn_dir}/features/{result_filename}"
+        else:
+             result_path = f"rooms/{room_id}/{player_uuid}/turns/{turn_id}/features/{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+
         print(f"💾 Saving result to Firebase Storage: {result_path}")
         result_blob = fb_bucket.blob(result_path)
         result_blob.upload_from_string(

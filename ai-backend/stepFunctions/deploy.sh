@@ -4,6 +4,7 @@
 # 変顔分析パイプライン
 
 set -e
+set -x
 
 AWS_REGION="ap-northeast-1"
 STATE_MACHINE_NAME="henngao-analysis-pipeline"
@@ -106,10 +107,11 @@ API_NAME="henngao-analysis-api"
 API_ID=$(aws apigatewayv2 get-apis --region $AWS_REGION 2>/dev/null | jq -r ".Items[] | select(.Name==\"$API_NAME\") | .ApiId" || echo "")
 
 if [ -z "$API_ID" ]; then
-    # HTTP APIを作成
+    # HTTP APIを作成 (CORS設定付き)
     API_ID=$(aws apigatewayv2 create-api \
         --name $API_NAME \
         --protocol-type HTTP \
+        --cors-configuration AllowOrigins="*",AllowHeaders="*",AllowMethods="*" \
         --region $AWS_REGION \
         --query 'ApiId' \
         --output text)
@@ -117,41 +119,40 @@ if [ -z "$API_ID" ]; then
     echo "   ✅ API Gatewayを作成しました: $API_ID"
 else
     echo "   ✅ API Gatewayは既に存在します: $API_ID"
+    # 既存のAPIのCORS設定を更新
+    aws apigatewayv2 update-api \
+        --api-id $API_ID \
+        --cors-configuration AllowOrigins="*",AllowHeaders="*",AllowMethods="*" \
+        --region $AWS_REGION > /dev/null
+    echo "   ✅ API GatewayのCORS設定を更新しました ('*')"
 fi
 
-# 5. API Gateway統合（Step Functions）
+# 5. Lambda Proxy (API Gateway -> Lambda -> Step Functions)
 echo ""
-echo "🔗 5. API GatewayとStep Functionsを統合中..."
+echo "🔗 5. Lambda Proxyを設定中..."
 
-# IAMロール（API Gateway → Step Functions）
-API_ROLE_NAME="henngao-apigateway-stepfunctions-role"
-API_ROLE_ARN=$(aws iam get-role --role-name $API_ROLE_NAME --query 'Role.Arn' --output text 2>/dev/null || echo "")
+LAMBDA_ROLE_NAME="henngao-trigger-lambda-role"
+LAMBDA_ROLE_ARN=$(aws iam get-role --role-name $LAMBDA_ROLE_NAME --query 'Role.Arn' --output text 2>/dev/null || echo "")
 
-if [ -z "$API_ROLE_ARN" ]; then
-    # 信頼ポリシー
-    cat > api-trust-policy.json <<EOF
+if [ -z "$LAMBDA_ROLE_ARN" ]; then
+    echo "   📋 Lambda用IAMロールを作成中..."
+    cat > lambda-trust-policy.json <<EOF
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
-      "Principal": {
-        "Service": "apigateway.amazonaws.com"
-      },
+      "Principal": { "Service": "lambda.amazonaws.com" },
       "Action": "sts:AssumeRole"
     }
   ]
 }
 EOF
+    LAMBDA_ROLE_ARN=$(aws iam create-role --role-name $LAMBDA_ROLE_NAME --assume-role-policy-document file://lambda-trust-policy.json --query 'Role.Arn' --output text)
+    aws iam attach-role-policy --role-name $LAMBDA_ROLE_NAME --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
     
-    API_ROLE_ARN=$(aws iam create-role \
-        --role-name $API_ROLE_NAME \
-        --assume-role-policy-document file://api-trust-policy.json \
-        --query 'Role.Arn' \
-        --output text)
-    
-    # Step Functions実行権限を追加
-    cat > api-policy.json <<EOF
+    # SFN実行権限
+    cat > lambda-sfn-policy.json <<EOF
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -163,54 +164,90 @@ EOF
   ]
 }
 EOF
-    
-    aws iam put-role-policy \
-        --role-name $API_ROLE_NAME \
-        --policy-name StepFunctionsExecutionPolicy \
-        --policy-document file://api-policy.json
-    
-    rm api-trust-policy.json api-policy.json
-    
+    aws iam put-role-policy --role-name $LAMBDA_ROLE_NAME --policy-name StepFunctionsExecutionPolicy --policy-document file://lambda-sfn-policy.json
+    rm lambda-trust-policy.json lambda-sfn-policy.json
     echo "   ⏳ ロールの反映を待機中（10秒）..."
     sleep 10
 fi
 
-# 統合を作成
+# Lambda関数デプロイ
+python3 -c "import zipfile; zf = zipfile.ZipFile('trigger_lambda.zip', 'w'); zf.write('trigger_lambda.py'); zf.close()"
+FUNCTION_NAME="henngao-trigger-workflow"
+
+if ! aws lambda get-function --function-name $FUNCTION_NAME >/dev/null 2>&1; then
+    echo "   🚀 Lambda関数を作成中..."
+    aws lambda create-function \
+        --function-name $FUNCTION_NAME \
+        --runtime python3.9 \
+        --role $LAMBDA_ROLE_ARN \
+        --handler trigger_lambda.lambda_handler \
+        --zip-file fileb://trigger_lambda.zip \
+        --environment "Variables={STATE_MACHINE_ARN=$STATE_MACHINE_ARN}" \
+        --region $AWS_REGION > /dev/null
+else
+    echo "   🔄 Lambda関数を更新中..."
+    aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb://trigger_lambda.zip > /dev/null
+    echo "   ⏳ 更新完了を待機中..."
+    aws lambda wait function-updated --function-name $FUNCTION_NAME
+    aws lambda update-function-configuration --function-name $FUNCTION_NAME --environment "Variables={STATE_MACHINE_ARN=$STATE_MACHINE_ARN}" > /dev/null
+fi
+rm trigger_lambda.zip
+
+# Lambda Invocation ARN
+LAMBDA_INVOKE_ARN=$(aws lambda get-function --function-name $FUNCTION_NAME --query 'Configuration.FunctionArn' --output text)
+
+# API Gateway 統合 (Lambda Proxy)
+echo "   🔄 API Gateway統合を設定中 (Lambda Proxy)..."
+INTEGRATION_ID=$(aws apigatewayv2 get-integrations --api-id $API_ID --region $AWS_REGION --query 'Items[0].IntegrationId' --output text)
+
+# Lambda Invocations Permission for API Gateway
+aws lambda add-permission \
+    --function-name $FUNCTION_NAME \
+    --statement-id "apigateway-invoke-$(date +%s)" \
+    --action "lambda:InvokeFunction" \
+    --principal "apigateway.amazonaws.com" \
+    --source-arn "arn:aws:execute-api:$AWS_REGION:$AWS_ACCOUNT_ID:$API_ID/*/*/analyze" 2>/dev/null || true
+
+if [ ! -z "$INTEGRATION_ID" ] && [ "$INTEGRATION_ID" != "None" ]; then
+    echo "   🗑️  既存の統合を削除中 ($INTEGRATION_ID)..."
+    aws apigatewayv2 delete-integration --api-id $API_ID --integration-id $INTEGRATION_ID --region $AWS_REGION
+fi
+
+echo "   🆕 新しい統合を作成中 (Lambda Proxy)..."
 INTEGRATION_ID=$(aws apigatewayv2 create-integration \
     --api-id $API_ID \
     --integration-type AWS_PROXY \
-    --integration-subtype StepFunctions-StartExecution \
-    --credentials-arn $API_ROLE_ARN \
-    --request-parameters "StateMachineArn=$STATE_MACHINE_ARN" \
-    --payload-format-version 1.0 \
+    --integration-uri $LAMBDA_INVOKE_ARN \
+    --payload-format-version 2.0 \
     --region $AWS_REGION \
     --query 'IntegrationId' \
-    --output text 2>/dev/null || echo "")
-
-if [ -z "$INTEGRATION_ID" ]; then
-    echo "   ⚠️  統合は既に存在する可能性があります"
-    INTEGRATION_ID=$(aws apigatewayv2 get-integrations --api-id $API_ID --region $AWS_REGION --query 'Items[0].IntegrationId' --output text)
-fi
-
+    --output text)
 echo "   ✅ 統合を作成しました: $INTEGRATION_ID"
 
 # 6. ルートを作成
 echo ""
 echo "🛣️  6. API Gatewayルートを作成中..."
 
-ROUTE_KEY="POST /analyze"
-ROUTE_ID=$(aws apigatewayv2 create-route \
-    --api-id $API_ID \
-    --route-key "$ROUTE_KEY" \
-    --target "integrations/$INTEGRATION_ID" \
-    --region $AWS_REGION \
-    --query 'RouteId' \
-    --output text 2>/dev/null || echo "")
+# 以前のルートがあるか確認 (Route Keyが同じならOK)
+ROUTE_ID=$(aws apigatewayv2 get-routes --api-id $API_ID --region $AWS_REGION --query "Items[?RouteKey=='POST /analyze'].RouteId" --output text)
 
 if [ -z "$ROUTE_ID" ]; then
-    echo "   ⚠️  ルートは既に存在する可能性があります"
+    ROUTE_ID=$(aws apigatewayv2 create-route \
+        --api-id $API_ID \
+        --route-key "POST /analyze" \
+        --target "integrations/$INTEGRATION_ID" \
+        --region $AWS_REGION \
+        --query 'RouteId' \
+        --output text)
+    echo "   ✅ ルートを作成しました"
 else
-    echo "   ✅ ルートを作成しました: $ROUTE_ID"
+     # ルートのターゲットを更新
+    aws apigatewayv2 update-route \
+        --api-id $API_ID \
+        --route-id $ROUTE_ID \
+        --target "integrations/$INTEGRATION_ID" \
+        --region $AWS_REGION
+    echo "   ✅ ルートを更新しました"
 fi
 
 # 7. API Endpointを取得

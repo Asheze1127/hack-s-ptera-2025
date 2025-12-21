@@ -5,6 +5,7 @@
         "ProcessFaceBatch": {
             "Type": "Map",
             "ItemsPath": "$.inputs",
+            "MaxConcurrency": 1,
             "ItemProcessor": {
                 "ProcessorConfig": {
                     "Mode": "INLINE"

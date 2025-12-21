@@ -1,52 +1,57 @@
-// app/components/game/RecorderPanel.tsx
-"use client";
-
-import {useEffect, useRef, useState} from "react";
-import {Mic, Square, Check} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, Square, Check } from "lucide-react";
+import { FaceCapture, FaceCaptureHandle } from "../FaceCapture";
+import { evaluateTurn } from "@/services/llmEvaluator";
+import { calculateVoiceCoef } from "@/services/audioVoiceCoef";
 
 type Props = {
-    onFinish?: (data: {audio: Blob; image?: Blob}) => void;
+    onFinish?: (data: {
+        audio: Blob;
+        image?: Blob;
+        evaluation?: any;
+        voice_coef?: number;
+        voiceDebug?: any;
+    }) => void;
     onPhaseChange?: (phase: "recording" | "ready") => void;
     disabled?: boolean;
+    roomId: string;
+    playerUuid: string;
+    turnId: string;
+    countNumber: string;
 };
 
 export default function RecorderPanel({
     onFinish,
     onPhaseChange,
     disabled,
+    roomId,
+    playerUuid,
+    turnId,
+    countNumber
 }: Props) {
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    // FaceCapture Ref
+    const faceRef = useRef<FaceCaptureHandle>(null);
 
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [recording, setRecording] = useState(false);
     const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
     const [imageBlob, setImageBlob] = useState<Blob | null>(null);
+    const [isEvaluating, setIsEvaluating] = useState(false);
 
     const [error, setError] = useState<string | null>(null);
 
-    // Get Microphone and Camera
+    // Get Microphone (Camera handled by FaceCapture)
     useEffect(() => {
         navigator.mediaDevices
-            .getUserMedia({audio: true, video: true})
+            .getUserMedia({ audio: true })
             .then(setStream)
             .catch((err) => {
                 console.error("Media access failed:", err);
-                setError("カメラ・マイクの使用が許可されていません");
+                setError("マイクの使用が許可されていません");
             });
     }, []);
-
-    // Attach stream to video element
-    useEffect(() => {
-        if (stream && videoRef.current) {
-            videoRef.current.srcObject = stream;
-        }
-        return () => {
-            stream?.getTracks().forEach((t) => t.stop());
-        };
-    }, [stream]);
 
     function startRecording() {
         if (!stream) return;
@@ -67,48 +72,64 @@ export default function RecorderPanel({
         };
 
         recorder.start();
+
+        // Start Face Batch
+        faceRef.current?.startCapture();
+
         setRecording(true);
         onPhaseChange?.("recording");
     }
 
     function stopRecording() {
         mediaRecorderRef.current?.stop();
+
+        // Stop Face Batch (Uploads automatically)
+        faceRef.current?.stopCapture();
+
         setRecording(false);
         onPhaseChange?.("ready");
-        captureImage();
     }
 
-    function captureImage() {
-        if (!stream || !canvasRef.current || !videoRef.current) return;
-
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-
-        // Horizontal flip for self-view consistency
-        ctx.save();
-        ctx.scale(-1, 1);
-        ctx.drawImage(video, -canvas.width, 0);
-        ctx.restore();
-
-        canvas.toBlob(
-            (blob) => {
-                if (blob) setImageBlob(blob);
-            },
-            "image/jpeg",
-            0.8,
-        );
-    }
-
-    function finish() {
+    async function finish() {
         if (audioBlob) {
-            onFinish?.({audio: audioBlob, image: imageBlob || undefined});
-            setAudioBlob(null);
-            setImageBlob(null);
+            setIsEvaluating(true);
+            try {
+                // Calculate voice coefficient
+                console.log("🎤 Calculating voice coefficient...");
+                const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                console.log("✅ Voice coef:", voice_coef, "Debug:", debug);
+
+                // Trigger AI Evaluation
+                const evaluation = await evaluateTurn(roomId, playerUuid, turnId, countNumber);
+
+                onFinish?.({
+                    audio: audioBlob,
+                    image: imageBlob || undefined,
+                    evaluation,
+                    voice_coef,
+                    voiceDebug: debug,
+                });
+            } catch (e) {
+                console.error("Evaluation failed", e);
+                // Fallback: calculate voice coef even if evaluation fails
+                try {
+                    const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                    onFinish?.({
+                        audio: audioBlob,
+                        image: imageBlob || undefined,
+                        voice_coef,
+                        voiceDebug: debug,
+                    });
+                } catch (voiceError) {
+                    console.error("Voice coef calculation failed", voiceError);
+                    // Ultimate fallback
+                    onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
+                }
+            } finally {
+                setIsEvaluating(false);
+                setAudioBlob(null);
+                setImageBlob(null);
+            }
         }
     }
 
@@ -121,30 +142,29 @@ export default function RecorderPanel({
                     </div>
                 ) : (
                     <>
-                        {/* Video Preview */}
+                        {/* Video Preview using FaceCapture */}
                         <div className="w-64 h-48 bg-black rounded-lg overflow-hidden border-4 border-black shadow-[4px_4px_0_0_black] relative mb-4">
-                            <video
-                                ref={videoRef}
-                                autoPlay
-                                playsInline
-                                muted
-                                className="w-full h-full object-cover transform scale-x-[-1]"
+                            <FaceCapture
+                                ref={faceRef}
+                                roomId={roomId}
+                                playerUuid={playerUuid}
+                                turnId={turnId}
+                                countNumber={countNumber}
+                                mode="batch"
+                                className="w-full h-full"
+                                onBatchComplete={(blobs) => {
+                                    // Use the first image as thumbnail/result
+                                    if (blobs.length > 0) {
+                                        setImageBlob(blobs[0]);
+                                    }
+                                }}
                             />
-                            {imageBlob && !recording && (
-                                <div className="absolute inset-0 bg-black/50 flex items-center justify-center animate-in fade-in duration-300">
-                                    <Check className="w-12 h-12 text-white drop-shadow-md" />
-                                </div>
-                            )}
 
                             {/* Recording Indicator Overlay */}
                             {recording && (
                                 <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-red-500 border-2 border-white animate-pulse shadow-md" />
                             )}
                         </div>
-                        <canvas
-                            ref={canvasRef}
-                            className="hidden"
-                        />
 
                         <div className="flex justify-center gap-4">
                             {!recording ? (
@@ -181,18 +201,25 @@ export default function RecorderPanel({
 
             <button
                 onClick={finish}
-                disabled={!audioBlob || disabled}
+                disabled={!audioBlob || disabled || isEvaluating}
                 className={`
             cartoon-btn px-6 py-2 flex items-center gap-2
-            ${
-                audioBlob && !disabled
-                    ? "bg-accent text-black hover:bg-cyan-300"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none border-gray-400"
-            }
+            ${audioBlob && !disabled && !isEvaluating
+                        ? "bg-accent text-black hover:bg-cyan-300"
+                        : "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none border-gray-400"
+                    }
         `}
             >
-                <Check className="w-5 h-5 stroke-4" />
-                <span className="uppercase tracking-wider font-comic font-light text-sm">送信！</span>
+                {isEvaluating ? (
+                    <span className="animate-pulse">AI審査中...</span>
+                ) : (
+                    <>
+                        <Check className="w-5 h-5 stroke-4" />
+                        <span className="uppercase tracking-wider font-comic font-light text-sm">
+                            送信！ & AI審査
+                        </span>
+                    </>
+                )}
             </button>
         </div>
     );
