@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {Trophy, Home, Rocket, RotateCcw} from "lucide-react";
+import { Trophy, Home, Rocket, RotateCcw } from "lucide-react";
 
 type Props = {
     winner?: string | null;
@@ -58,13 +58,13 @@ export default function ResultContent({
                         <span className="text-xs font-bold border-b-2 border-gray-200 w-full text-center truncate">
                             {p1Name}
                         </span>
-                        <span className="text-2xl font-bold">{p1Score}</span>
+                        <span className="text-2xl font-bold">{Math.round(Number(p1Score))}</span>
                     </div>
                     <div className="bg-white border-4 border-black p-2 flex flex-col items-center shadow-[4px_4px_0_0_black]">
                         <span className="text-xs font-bold border-b-2 border-gray-200 w-full text-center truncate">
                             {p2Name}
                         </span>
-                        <span className="text-2xl font-bold">{p2Score}</span>
+                        <span className="text-2xl font-bold">{Math.round(Number(p2Score))}</span>
                     </div>
                 </div>
             </div>
