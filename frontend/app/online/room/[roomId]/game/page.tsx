@@ -1,21 +1,21 @@
 "use client";
 
-import {useState, useEffect, use} from "react";
-import {useRouter} from "next/navigation";
+import { useState, useEffect, use } from "react";
+import { useRouter } from "next/navigation";
 import GameLayout from "@/components/game/GameLayout";
 import ScoreBoard from "@/components/game/ScoreBoard";
 import TurnStatus from "@/components/game/TurnStatus";
 import AdvanceSelector from "@/components/game/AdvanceSelector";
 import RecorderPanel from "@/components/game/RecorderPanel";
 import TurnResultOverlay from "@/components/game/TurnResultOverlay";
-import {FirestoreRoom, TurnRecord} from "@/app/lib/types";
+import { FirestoreRoom, TurnRecord } from "@/app/lib/types";
 import {
     nextCount,
     nextPlayer,
     mustBeBaka,
     isGameFinished,
 } from "@/app/lib/gameRules";
-import {subscribeToRoom, updateTurn, updateScore} from "@/services/firestore";
+import { subscribeToRoom, updateTurn, updateScore } from "@/services/firestore";
 
 type TurnPhase = "idle" | "recording" | "ready";
 
@@ -23,7 +23,7 @@ export default function OnlineGamePage({
     params,
     searchParams,
 }: {
-    params: Promise<{roomId: string}>;
+    params: Promise<{ roomId: string }>;
     searchParams: Promise<{
         p1?: string;
         p2?: string;
@@ -32,8 +32,8 @@ export default function OnlineGamePage({
     }>;
 }) {
     const router = useRouter();
-    const {roomId} = use(params);
-    const {p1, p2, target, slot} = use(searchParams);
+    const { roomId } = use(params);
+    const { p1, p2, target, slot } = use(searchParams);
 
     const playerNames = {
         p1: p1 || "プレイヤー1",
@@ -64,8 +64,8 @@ export default function OnlineGamePage({
                 room.scores.p1 > room.scores.p2
                     ? "p1"
                     : room.scores.p2 > room.scores.p1
-                      ? "p2"
-                      : "draw";
+                        ? "p2"
+                        : "draw";
             params.set("winner", winner);
             params.set("p1Name", playerNames.p1);
             params.set("p2Name", playerNames.p2);
@@ -84,6 +84,8 @@ export default function OnlineGamePage({
         image?: Blob;
         audio?: Blob;
         evaluation?: any;
+        voice_coef?: number;
+        voiceDebug?: any;
     }) => {
         if (!room) return;
 
@@ -91,6 +93,15 @@ export default function OnlineGamePage({
         const end = nextCount(start, advance);
         const rawScore =
             payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
+        const voice_bonus = payload?.voice_coef ?? 0;
+
+        console.log("📊 Online Turn Scores:", {
+            rawScore,
+            voice_bonus,
+            final_will_be: rawScore + voice_bonus,
+        });
+
+        const final_score = Math.max(0, Math.min(100, rawScore + voice_bonus));
 
         const record: TurnRecord = {
             player: mySlot,
@@ -98,10 +109,12 @@ export default function OnlineGamePage({
             endCount: end,
             advance,
             mustBeBaka: mustBeBaka(start, advance),
-            score: rawScore,
+            score: final_score,
+            voice_coef: voice_bonus,
             image: payload?.image,
             audio: payload?.audio,
             evaluation: payload?.evaluation,
+            voiceDebug: payload?.voiceDebug,
         };
 
         setPendingResult(record);
@@ -258,11 +271,15 @@ export default function OnlineGamePage({
                                             audio,
                                             image,
                                             evaluation,
+                                            voice_coef,
+                                            voiceDebug,
                                         }) => {
                                             handleTurnSubmit({
                                                 audio,
                                                 image,
                                                 evaluation,
+                                                voice_coef,
+                                                voiceDebug,
                                             });
                                             setTurnPhase("idle");
                                         }}
