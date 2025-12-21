@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Mic, Square, Check } from "lucide-react";
-import { FaceCapture, FaceCaptureHandle } from "../FaceCapture";
-import { evaluateTurn } from "@/services/llmEvaluator";
-import { calculateVoiceCoef } from "@/services/audioVoiceCoef";
+import {useEffect, useRef, useState} from "react";
+import {Mic, Square, Check} from "lucide-react";
+import {FaceCapture, FaceCaptureHandle} from "../FaceCapture";
+import {evaluateTurn} from "@/services/llmEvaluator";
+import {calculateVoiceCoef} from "@/services/audioVoiceCoef";
 
 type Props = {
     onFinish?: (data: {
@@ -27,7 +27,7 @@ export default function RecorderPanel({
     roomId,
     playerUuid,
     turnId,
-    countNumber
+    countNumber,
 }: Props) {
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
@@ -45,7 +45,7 @@ export default function RecorderPanel({
     // Get Microphone (Camera handled by FaceCapture)
     useEffect(() => {
         navigator.mediaDevices
-            .getUserMedia({ audio: true })
+            .getUserMedia({audio: true})
             .then(setStream)
             .catch((err) => {
                 console.error("Media access failed:", err);
@@ -96,11 +96,16 @@ export default function RecorderPanel({
             try {
                 // Calculate voice coefficient
                 console.log("🎤 Calculating voice coefficient...");
-                const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                const {voice_coef, debug} = await calculateVoiceCoef(audioBlob);
                 console.log("✅ Voice coef:", voice_coef, "Debug:", debug);
 
                 // Trigger AI Evaluation
-                const evaluation = await evaluateTurn(roomId, playerUuid, turnId, countNumber);
+                const evaluation = await evaluateTurn(
+                    roomId,
+                    playerUuid,
+                    turnId,
+                    countNumber,
+                );
 
                 onFinish?.({
                     audio: audioBlob,
@@ -113,7 +118,8 @@ export default function RecorderPanel({
                 console.error("Evaluation failed", e);
                 // Fallback: calculate voice coef even if evaluation fails
                 try {
-                    const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                    const {voice_coef, debug} =
+                        await calculateVoiceCoef(audioBlob);
                     onFinish?.({
                         audio: audioBlob,
                         image: imageBlob || undefined,
@@ -123,7 +129,10 @@ export default function RecorderPanel({
                 } catch (voiceError) {
                     console.error("Voice coef calculation failed", voiceError);
                     // Ultimate fallback
-                    onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
+                    onFinish?.({
+                        audio: audioBlob,
+                        image: imageBlob || undefined,
+                    });
                 }
             } finally {
                 setIsEvaluating(false);
@@ -137,7 +146,7 @@ export default function RecorderPanel({
         <div className="flex flex-col items-center gap-4 w-full">
             <div className="relative">
                 {error ? (
-                    <div className="text-red-500 font-bold text-xs text-center border-2 border-red-500 p-2 bg-red-100 rounded-lg max-w-[150px]">
+                    <div className="text-red-500 font-bold text-xs text-center border-2 border-red-500 p-2 bg-red-100 rounded-lg max-w-40">
                         {error}
                     </div>
                 ) : (
@@ -204,10 +213,11 @@ export default function RecorderPanel({
                 disabled={!audioBlob || disabled || isEvaluating}
                 className={`
             cartoon-btn px-6 py-2 flex items-center gap-2
-            ${audioBlob && !disabled && !isEvaluating
-                        ? "bg-accent text-black hover:bg-cyan-300"
-                        : "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none border-gray-400"
-                    }
+            ${
+                audioBlob && !disabled && !isEvaluating
+                    ? "bg-accent text-black hover:bg-cyan-300"
+                    : "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none border-gray-400"
+            }
         `}
             >
                 {isEvaluating ? (

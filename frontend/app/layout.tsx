@@ -6,7 +6,7 @@ import "./globals.css";
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
         <html lang="ja">
-            <head>
+            <body className="antialiased selection:bg-black selection:text-white">
                 {/* Load TensorFlow.js first */}
                 <Script
                     src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core"
@@ -21,8 +21,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     src="https://cdn.jsdelivr.net/npm/@tensorflow-models/face-detection"
                     strategy="beforeInteractive"
                 />
-            </head>
-            <body className="antialiased selection:bg-black selection:text-white">
                 <header className="fixed top-0 left-0 right-0 z-50 border-b-4 border-black bg-white">
                     <div className="w-full px-4 h-16 flex items-center justify-between">
                         <Link
