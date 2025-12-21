@@ -1,4 +1,4 @@
-import {storage} from "@/lib/firebase";
+import { storage } from "@/lib/firebase";
 import {
     ref,
     listAll,
@@ -8,7 +8,7 @@ import {
     uploadBytes,
     getBytes,
 } from "firebase/storage";
-import {GameResult} from "@/app/lib/history";
+import { GameResult } from "@/app/lib/history";
 
 export interface EvaluationData {
     turn_id: string;
@@ -209,8 +209,8 @@ const reconstructGameResult = async (
             totalTurns: 0,
             finalCount: 0,
             mode: roomId.startsWith("local") ? "local" : "online",
-            p1Name: p1Id.substring(0, 6),
-            p2Name: p2Id ? p2Id.substring(0, 6) : "Unknown",
+            p1Name: p1Id,
+            p2Name: p2Id || "Unknown",
             p1Score: 0,
             p2Score: 0,
         };
