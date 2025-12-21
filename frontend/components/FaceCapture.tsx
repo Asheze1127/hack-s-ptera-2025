@@ -104,14 +104,26 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
     const stopCameraAndUploadBatch = async () => {
         stopCamera();
 
-        // Select only the LAST 6 images for analysis
-        // This avoids 429 Rate Limits and focuses on the final/best reaction
+        // Select 6 EVENLY SPACED images for analysis
+        // This provides better temporal coverage of facial expressions
         const allBlobs = totalCapturedBlobs.current;
-        const recentBlobs = allBlobs.slice(-6);
 
-        if (recentBlobs.length > 0) {
-            setStatus(`Uploading recent ${recentBlobs.length} images (from ${allBlobs.length} captured)...`);
-            await uploadBatchAndAnalyze(recentBlobs);
+        let selectedBlobs: Blob[] = [];
+        if (allBlobs.length <= 6) {
+            // If we have 6 or fewer, use all of them
+            selectedBlobs = allBlobs;
+        } else {
+            // Select 6 evenly spaced images
+            const step = (allBlobs.length - 1) / 5; // Divide into 5 intervals for 6 points
+            for (let i = 0; i < 6; i++) {
+                const index = Math.round(i * step);
+                selectedBlobs.push(allBlobs[index]);
+            }
+        }
+
+        if (selectedBlobs.length > 0) {
+            setStatus(`Uploading ${selectedBlobs.length} evenly spaced images (from ${allBlobs.length} captured)...`);
+            await uploadBatchAndAnalyze(selectedBlobs);
         } else {
             console.warn("No images captured to analyze.");
         }
@@ -305,12 +317,7 @@ export const FaceCapture = React.forwardRef<FaceCaptureHandle, FaceCaptureProps>
                     playsInline
                     className="w-full h-full object-cover -scale-x-100 transform" // Mirror effect
                 />
-                <div className="absolute top-2 left-2 bg-black/60 text-white px-2 py-1 rounded text-xs font-mono max-w-[80%] whitespace-pre-wrap">
-                    Status: {status}
-                </div>
-                <div className="absolute bottom-2 right-2 bg-black/50 text-white px-2 py-1 rounded text-xs font-mono">
-                    {debugInfo}
-                </div>
+
                 {debugImage && !isRecording && (
                     // Show last processed image if not recording
                     <div className="absolute top-2 right-2 border-2 border-white rounded overflow-hidden bg-black">
