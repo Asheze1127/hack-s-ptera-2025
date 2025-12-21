@@ -51,7 +51,7 @@ function LocalGameContent() {
     // State to hold the result OF THE TURN JUST FINISHED, waiting for user confirmation
     const [pendingResult, setPendingResult] = useState<TurnRecord | null>(null);
 
-    const handleTurnSubmit = (payload?: { image?: Blob; audio?: Blob; evaluation?: any }) => {
+    const handleTurnSubmit = (payload?: { image?: Blob; audio?: Blob; evaluation?: any; voice_coef?: number; voiceDebug?: any }) => {
         // Calculate the result but DO NOT update game state yet.
         // Instead, store it in pendingResult to show the overlay.
 
@@ -60,7 +60,15 @@ function LocalGameContent() {
         // Recalculate if baka needed for this turn (already passed, but for record)
         // Wait, for record we need what happened. 
 
+        console.log("📊 handleTurnSubmit payload:", payload);
+
         const rawScore = payload?.evaluation?.score ?? Math.floor(Math.random() * 11);
+        const voice_bonus = payload?.voice_coef ?? 0;
+
+        console.log("📊 Scores:", { rawScore, voice_bonus, final_will_be: rawScore + voice_bonus });
+
+        // Calculate final score: face_score + voice_bonus, clamped to 0-100
+        const final_score = Math.max(0, Math.min(100, rawScore + voice_bonus));
 
         const record: TurnRecord = {
             player: game.turnPlayer,
@@ -68,12 +76,15 @@ function LocalGameContent() {
             endCount: end,
             advance,
             mustBeBaka: mustBeBaka(start, advance),
-            score: rawScore,
+            score: final_score, // Use final_score instead of rawScore
+            voice_coef: voice_bonus,
             image: payload?.image,
             audio: payload?.audio,
             evaluation: payload?.evaluation,
+            voiceDebug: payload?.voiceDebug,
         };
 
+        console.log("📊 TurnRecord created:", record);
         setPendingResult(record);
     };
 
@@ -191,8 +202,8 @@ function LocalGameContent() {
                                     onPhaseChange={(phase) =>
                                         setTurnPhase(phase)
                                     }
-                                    onFinish={({ audio, image, evaluation }) => {
-                                        handleTurnSubmit({ audio, image, evaluation });
+                                    onFinish={({ audio, image, evaluation, voice_coef, voiceDebug }) => {
+                                        handleTurnSubmit({ audio, image, evaluation, voice_coef, voiceDebug });
                                         setTurnPhase("idle");
                                     }}
                                     disabled={!!pendingResult}

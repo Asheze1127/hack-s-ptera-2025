@@ -8,12 +8,20 @@ export type TurnRecord = {
     advance: number;
     mustBeBaka: boolean;
     score: number;
+    voice_coef?: number; // 音声係数（1.0-2.0）
     image?: Blob | string;
     audio?: Blob;
     evaluation?: {
         success: boolean;
         score: number;
         comment: string;
+    };
+    voiceDebug?: {
+        rms_mean: number;
+        centroid_hz: number;
+        S_vol: number;
+        S_high: number;
+        S_voice: number;
     };
 };
 

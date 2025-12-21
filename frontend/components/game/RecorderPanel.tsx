@@ -2,9 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Square, Check } from "lucide-react";
 import { FaceCapture, FaceCaptureHandle } from "../FaceCapture";
 import { evaluateTurn } from "@/services/llmEvaluator";
+import { calculateVoiceCoef } from "@/services/audioVoiceCoef";
 
 type Props = {
-    onFinish?: (data: { audio: Blob; image?: Blob; evaluation?: any }) => void;
+    onFinish?: (data: {
+        audio: Blob;
+        image?: Blob;
+        evaluation?: any;
+        voice_coef?: number;
+        voiceDebug?: any;
+    }) => void;
     onPhaseChange?: (phase: "recording" | "ready") => void;
     disabled?: boolean;
     roomId: string;
@@ -87,17 +94,37 @@ export default function RecorderPanel({
         if (audioBlob) {
             setIsEvaluating(true);
             try {
+                // Calculate voice coefficient
+                console.log("🎤 Calculating voice coefficient...");
+                const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                console.log("✅ Voice coef:", voice_coef, "Debug:", debug);
+
                 // Trigger AI Evaluation
                 const evaluation = await evaluateTurn(roomId, playerUuid, turnId, countNumber);
+
                 onFinish?.({
                     audio: audioBlob,
                     image: imageBlob || undefined,
-                    evaluation
+                    evaluation,
+                    voice_coef,
+                    voiceDebug: debug,
                 });
             } catch (e) {
                 console.error("Evaluation failed", e);
-                // Fallback allow finish without eval
-                onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
+                // Fallback: calculate voice coef even if evaluation fails
+                try {
+                    const { voice_coef, debug } = await calculateVoiceCoef(audioBlob);
+                    onFinish?.({
+                        audio: audioBlob,
+                        image: imageBlob || undefined,
+                        voice_coef,
+                        voiceDebug: debug,
+                    });
+                } catch (voiceError) {
+                    console.error("Voice coef calculation failed", voiceError);
+                    // Ultimate fallback
+                    onFinish?.({ audio: audioBlob, image: imageBlob || undefined });
+                }
             } finally {
                 setIsEvaluating(false);
                 setAudioBlob(null);
